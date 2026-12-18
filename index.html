@@ -1,0 +1,3208 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SS情報班 予定管理ダッシュボード</title>
+  <!-- 円グラフ描画ライブラリ（Chart.js 4.4.7 完全固定） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js" defer></script>
+  <style>
+    /* =====================================
+       デザイントークン（CSS変数）
+    ===================================== */
+    :root {
+      --bg-color: #f0f3f8;
+      --card-bg: #ffffff;
+      --surface-muted: #f8fafc;
+      --surface-subtle: #eef2f6;
+      --border-color: #dce3ec;
+      --text-color: #1e293b;
+      --text-muted: #64748b;
+
+      --header-bg: #2c3e50;
+      --primary-color: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+
+      --high-priority: #ef4444;
+      --med-priority: #f59e0b;
+      --low-priority: #22c55e;
+
+      --success-text: #15803d;
+      --success-soft: #dcfce7;
+      --error-text: #dc2626;
+      --error-soft: #fee2e2;
+      --danger-color: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+
+      /* カテゴリ識別カラー */
+      --cat-submission: #e11d48;
+      --cat-submission-soft: #ffe4ea;
+      --cat-submission-border: #f9a8b8;
+      --cat-submission-text: #9f1239;
+      --cat-study: #0891b2;
+      --cat-club: #2e7d32;
+      --cat-work: #2563eb;
+      --cat-house: #f472b6;
+      --cat-hobby: #7c3aed;
+      --cat-other: #ea580c;
+
+      /* メモドット・今日表示 */
+      --memo-color: #0d9488;
+      --today-bg: #fef3c7;
+      --today-border: #f59e0b;
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07);
+      --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.22);
+
+      --max-width: 1200px;
+    }
+
+    /* =====================================
+       ベース・リセット
+    ===================================== */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      padding: 0 0 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    [hidden] { display: none !important; }
+
+    /* キーボードフォーカス可視化 */
+    button:focus-visible, input:focus-visible, select:focus-visible,
+    textarea:focus-visible, a:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      background: var(--card-bg);
+      color: var(--text-color);
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.08s ease;
+    }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    input, select, textarea { font-family: inherit; color: var(--text-color); }
+
+    /* =====================================
+       ヘッダー ＆ モバイル用クイックナビ
+    ===================================== */
+    .app-header {
+      background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+      color: #ffffff;
+      padding: 16px 16px 14px;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+    }
+    .app-header h1 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }
+    .app-header p { margin: 4px 0 0; font-size: 0.78rem; color: rgba(255, 255, 255, 0.8); }
+
+    .quick-nav {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 10px;
+      gap: 6px;
+      overflow-x: auto;
+      white-space: nowrap;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .quick-nav::-webkit-scrollbar { display: none; }
+    .quick-nav a {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--text-color);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .quick-nav a:hover, .quick-nav a:active {
+      background: var(--primary-soft);
+      color: var(--primary-color);
+      border-color: var(--primary-border);
+    }
+
+    /* =====================================
+       全体レイアウト
+    ===================================== */
+    .app-main {
+      max-width: var(--max-width);
+      margin: 20px auto 0;
+      padding: 0 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .dashboard-container {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+    .left-panel, .right-panel { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+    .card {
+      background: var(--card-bg);
+      padding: 18px 20px;
+      border-radius: var(--radius-lg);
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      box-shadow: var(--shadow-md);
+      min-width: 0;
+      scroll-margin-top: 64px;
+    }
+    .card-title {
+      margin: 0 0 14px;
+      color: var(--header-bg);
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* =====================================
+       フォーム共通 ＆ 予定追加カード
+    ===================================== */
+    .form-group { margin-bottom: 12px; min-width: 0; }
+    .form-group label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .form-row.is-single-col { grid-template-columns: 1fr; }
+
+    .form-control {
+      width: 100%;
+      min-width: 0;
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+      font-size: 0.95rem;
+      min-height: 44px;
+    }
+    .form-control:focus { border-color: var(--primary-color); outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14); }
+
+    .form-actions-stack { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; }
+
+    .btn-primary {
+      width: 100%; min-height: 46px; padding: 11px 16px;
+      background: var(--primary-color); color: #ffffff; border: none;
+      border-radius: var(--radius-sm); font-size: 0.96rem; font-weight: 700;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .btn-secondary {
+      width: 100%; min-height: 44px; padding: 10px 14px;
+      background: var(--primary-soft); color: var(--primary-color);
+      border: 1px solid var(--primary-border); border-radius: var(--radius-sm);
+      font-size: 0.92rem; font-weight: 700;
+    }
+    .btn-secondary:hover:not(:disabled) { background: #dbeafe; }
+
+    .btn-outline {
+      padding: 8px 14px; background: #ffffff; color: var(--text-color);
+      border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+      font-size: 0.85rem; font-weight: 600;
+    }
+    .btn-outline:hover:not(:disabled) { background: var(--surface-muted); border-color: #cbd5e1; }
+
+    .btn-danger-outline {
+      padding: 6px 10px; background: var(--danger-soft); color: var(--danger-color);
+      border: 1px solid var(--danger-border); border-radius: var(--radius-sm);
+      font-size: 0.78rem; font-weight: 600; min-height: 34px; white-space: nowrap;
+    }
+    .btn-danger-outline:hover:not(:disabled) { background: #fee2e2; }
+
+    .btn-danger {
+      padding: 10px 16px; background: var(--danger-color); color: #ffffff; border: none;
+      border-radius: var(--radius-sm); font-weight: 700; min-height: 42px;
+    }
+    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+
+    .status-message { margin-top: 8px; font-size: 0.82rem; font-weight: 600; min-height: 1.2em; color: var(--text-muted); }
+    .status-message.is-success { color: var(--success-text); }
+    .status-message.is-error { color: var(--error-text); }
+    .status-message.is-neutral { color: var(--text-muted); }
+
+    /* =====================================
+       カレンダーカード
+    ===================================== */
+    .cal-header-ctrl { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .cal-nav-btn {
+      padding: 7px 12px; min-height: 38px; background: var(--surface-subtle);
+      border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+      font-size: 0.82rem; font-weight: 600; color: var(--text-color); white-space: nowrap;
+    }
+    .cal-nav-btn:hover { background: #e2e8f0; }
+    .cal-title { margin: 0; color: var(--header-bg); font-size: 1.05rem; font-weight: 700; text-align: center; }
+
+    .pending-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; margin-bottom: 10px;
+      background: var(--cat-submission-soft); border: 1px solid var(--cat-submission-border);
+      border-radius: var(--radius-sm); color: var(--cat-submission-text);
+      font-size: 0.82rem; font-weight: 700; flex-wrap: wrap;
+    }
+    .pending-banner button {
+      padding: 4px 10px; min-height: 30px; font-size: 0.75rem; font-weight: 700;
+      background: var(--cat-submission); color: #ffffff; border: none; border-radius: 6px;
+    }
+
+    .calendar-legend { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 10px; font-size: 0.74rem; color: var(--text-muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid transparent; }
+    .legend-swatch.today { background: var(--today-bg); border-color: var(--today-border); }
+    .legend-swatch.submission { background: var(--cat-submission-soft); border-color: var(--cat-submission-border); }
+    .legend-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .legend-dot.task { background: var(--primary-color); }
+    .legend-dot.memo { background: var(--memo-color); }
+
+    .calendar-header {
+      display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+      text-align: center; font-weight: 700; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px;
+    }
+    .calendar-header .sun { color: var(--cat-submission); }
+    .calendar-header .sat { color: var(--primary-color); }
+
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+
+    .cal-day {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 44px; padding: 4px 2px; border-radius: 9px;
+      background: var(--surface-muted); border: 1px solid #e6ecf3;
+      color: var(--text-color); font-size: 0.86rem; font-weight: 600; min-width: 0;
+    }
+    .cal-day:hover:not(.empty) { background: #edf2f7; }
+    .cal-day.empty { background: transparent; border-color: transparent; cursor: default; pointer-events: none; }
+    .cal-day.today { background: var(--today-bg); border-color: var(--today-border); }
+    .cal-day.has-pending-submission { background: var(--cat-submission-soft); border-color: var(--cat-submission-border); color: var(--cat-submission-text); }
+    .cal-day.today.has-pending-submission {
+      background: linear-gradient(135deg, var(--today-bg) 0%, var(--cat-submission-soft) 100%);
+      border-color: var(--cat-submission); color: var(--cat-submission-text);
+    }
+    .cal-day.selected { background: var(--primary-soft); border: 2px solid var(--primary-color); color: var(--primary-hover); font-weight: 800; }
+    .cal-day.selected.has-pending-submission { background: var(--cat-submission-soft); border: 2px solid var(--primary-color); color: var(--cat-submission-text); }
+    .cal-day.selected.today:not(.has-pending-submission) { background: var(--today-bg); border: 2px solid var(--primary-color); color: var(--text-color); }
+
+    .cal-dots { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 6px; margin-top: 3px; }
+    .cal-dot { width: 5px; height: 5px; border-radius: 50%; }
+    .cal-dot.dot-task { background: var(--primary-color); }
+    .cal-dot.dot-submission { background: var(--cat-submission); }
+    .cal-dot.dot-memo { background: var(--memo-color); }
+
+    .filter-status {
+      margin-top: 12px; padding: 9px 12px; background: var(--primary-soft);
+      border: 1px solid var(--primary-border); border-radius: var(--radius-sm);
+      font-size: 0.84rem; font-weight: 600; color: var(--primary-hover);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .btn-clear-filter {
+      padding: 5px 10px; min-height: 32px; font-size: 0.76rem; font-weight: 700;
+      background: var(--primary-color); color: #ffffff; border: none; border-radius: 6px;
+    }
+    .btn-clear-filter:hover { background: var(--primary-hover); }
+
+    /* =====================================
+       24時間ドーナツグラフ
+    ===================================== */
+    .chart-container { position: relative; width: 100%; max-width: 390px; height: 330px; margin: 0 auto; }
+    .chart-fallback {
+      display: flex; align-items: center; justify-content: center; height: 100%;
+      text-align: center; color: var(--text-muted); font-size: 0.86rem; padding: 20px;
+      background: var(--surface-muted); border-radius: var(--radius-md); border: 1px dashed var(--border-color);
+    }
+    .chart-legend {
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid #edf2f7;
+      display: flex; flex-direction: column; gap: 6px; font-size: 0.74rem; color: var(--text-muted);
+    }
+    .chart-legend-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+    .chart-legend-label { font-weight: 700; color: var(--text-color); margin-right: 2px; }
+    .chart-legend-chip { display: inline-flex; align-items: center; gap: 4px; }
+    .chart-legend-color { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .chart-legend-note { font-size: 0.72rem; color: var(--text-muted); }
+
+    /* =====================================
+       予定一覧・フォルダタブ・予定カード
+    ===================================== */
+    .task-list-card { display: flex; flex-direction: column; }
+    .list-header-ctrl { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .list-header-ctrl .card-title { margin: 0; }
+    .bulk-delete-actions { display: flex; align-items: center; gap: 6px; }
+
+    .category-tabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
+      white-space: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+    }
+    .tab-btn {
+      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+      min-height: 36px; padding: 6px 12px; border-radius: 999px;
+      background: var(--surface-subtle); border: 1px solid var(--border-color);
+      color: var(--text-color); font-size: 0.8rem; font-weight: 600;
+    }
+    .tab-btn:hover { background: #e2e8f0; }
+    .tab-btn.active { background: var(--header-bg); border-color: var(--header-bg); color: #ffffff; }
+
+    .badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 18px; padding: 1px 6px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; background: rgba(15, 23, 42, 0.09); color: var(--text-color);
+    }
+    .tab-btn.active .badge { background: rgba(255, 255, 255, 0.22); color: #ffffff; }
+
+    .pending-badge {
+      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
+      font-size: 0.68rem; font-weight: 700; background: var(--cat-submission); color: #ffffff;
+    }
+
+    .task-list-container {
+      display: flex; flex-direction: column; gap: 9px;
+      min-height: 220px; max-height: 440px; overflow-y: auto;
+      -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+      padding-right: 4px; scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent;
+    }
+    .task-list-container::-webkit-scrollbar { width: 6px; }
+    .task-list-container::-webkit-scrollbar-track { background: transparent; }
+    .task-list-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+
+    .task-empty {
+      text-align: center; color: var(--text-muted); font-size: 0.88rem; padding: 28px 14px;
+      background: var(--surface-muted); border-radius: var(--radius-md); border: 1px dashed var(--border-color);
+    }
+
+    .task-item {
+      flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 13px; border-radius: var(--radius-md); background: #ffffff;
+      border: 1px solid #e6ecf3; border-left: 5px solid #cbd5e1; box-shadow: var(--shadow-sm);
+    }
+    .task-item.high { border-left-color: var(--high-priority); }
+    .task-item.medium { border-left-color: var(--med-priority); }
+    .task-item.low { border-left-color: var(--low-priority); }
+    .task-item.is-submission-pending { background: #fff7f9; border-color: var(--cat-submission-border); border-left-color: var(--cat-submission); }
+    .task-item.is-cleared { opacity: 0.68; background: var(--surface-muted); }
+    .task-item.is-cleared .task-title { text-decoration: line-through; color: var(--text-muted); }
+
+    .task-main { min-width: 0; flex: 1; }
+    .task-title { display: block; font-size: 0.94rem; font-weight: 700; color: var(--text-color); word-break: break-word; }
+    .task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 5px; font-size: 0.78rem; color: var(--text-muted); }
+
+    .category-pill {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; border: 1px solid transparent;
+    }
+    .cat-submission { background: var(--cat-submission-soft); color: var(--cat-submission-text); border-color: var(--cat-submission-border); }
+    .cat-study { background: #ecfeff; color: #155e75; border-color: #a5f3fc; }
+    .cat-club { background: #e8f5e9; color: #1b5e20; border-color: #a5d6a7; }
+    .cat-work { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .cat-house { background: #fdf2f8; color: #be185d; border-color: #fbcfe8; }
+    .cat-hobby { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+    .cat-other { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+
+    .submission-pending-tag {
+      display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px;
+      font-size: 0.68rem; font-weight: 700; background: var(--cat-submission); color: #ffffff;
+    }
+
+    .action-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 34px; min-height: 34px; padding: 0 6px;
+      background: var(--surface-muted); border: 1px solid #e2e8f0; border-radius: 8px;
+      font-size: 0.92rem; color: #94a3b8;
+    }
+    .icon-btn:hover { background: #e2e8f0; }
+    .star-btn.active { color: #d97706; background: #fef3c7; border-color: #fcd34d; }
+    .clear-btn { font-size: 0.78rem; font-weight: 700; }
+    .clear-btn.active { color: var(--success-text); background: var(--success-soft); border-color: #86efac; }
+    .delete-btn:hover { background: var(--danger-soft); border-color: var(--danger-border); }
+
+    /* =====================================
+       折りたたみカード共通ヘッダー
+    ===================================== */
+    .collapsible-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .collapsible-header .card-title { margin: 0; }
+    .collapsible-body { margin-top: 14px; }
+    .toggle-btn {
+      padding: 6px 14px; min-height: 34px; background: var(--surface-subtle);
+      border: 1px solid var(--border-color); border-radius: 999px;
+      font-size: 0.8rem; font-weight: 600; color: var(--header-bg); white-space: nowrap;
+    }
+    .toggle-btn:hover { background: #e2e8f0; }
+
+    /* =====================================
+       日付ごとのメモカード
+    ===================================== */
+    .memo-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .memo-nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .memo-nav-btn {
+      padding: 7px 12px; min-height: 38px; background: var(--surface-subtle);
+      border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+      font-size: 0.82rem; font-weight: 600; color: var(--text-color);
+    }
+    .memo-nav-btn:hover { background: #e2e8f0; }
+    .memo-nav-btn.today-btn { background: var(--today-bg); border-color: var(--today-border); color: #92400e; }
+    .memo-date-picker {
+      min-height: 38px; padding: 6px 10px; border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm); font-size: 0.9rem; background: #ffffff;
+    }
+    .memo-slot-title { margin: 0 0 8px; font-size: 0.96rem; font-weight: 700; color: var(--header-bg); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .memo-dot-indicator { width: 9px; height: 9px; border-radius: 50%; background: var(--memo-color); display: inline-block; }
+    .memo-textarea {
+      width: 100%; min-height: 135px; padding: 12px; border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm); font-size: 0.96rem; line-height: 1.6; resize: vertical; background: #ffffff;
+    }
+    .memo-textarea:focus { border-color: var(--memo-color); outline: none; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14); }
+    .memo-footer-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+    .memo-saved-dates { margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf2f7; }
+    .memo-saved-dates-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; }
+    .memo-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .memo-chip-btn {
+      padding: 5px 10px; min-height: 32px; border-radius: 999px;
+      background: #f0fdfa; border: 1px solid #99f6e4; color: #115e59;
+      font-size: 0.78rem; font-weight: 600; max-width: 240px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .memo-chip-btn.active { background: var(--memo-color); border-color: var(--memo-color); color: #ffffff; }
+
+    /* =====================================
+       その週の時間割 ＆ 旧時間割メモ
+    ===================================== */
+    .section-description { margin: 0 0 12px; font-size: 0.84rem; color: var(--text-muted); line-height: 1.6; }
+    .weekly-schedule-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-bottom: 12px; }
+    .weekly-schedule-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: center; }
+    .weekly-schedule-row label { font-size: 0.86rem; font-weight: 700; color: var(--text-color); }
+    .weekly-schedule-input {
+      width: 100%; min-width: 0; padding: 8px 10px; min-height: 40px;
+      border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 0.9rem;
+    }
+    .weekly-schedule-display { margin-top: 14px; border-top: 1px solid #edf2f7; padding-top: 10px; }
+    .weekly-schedule-display-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+    .weekly-schedule-display-row:last-child { border-bottom: none; }
+    .weekly-schedule-display-label { width: 52px; flex-shrink: 0; font-size: 0.84rem; font-weight: 700; color: var(--header-bg); padding-top: 5px; }
+    .weekly-schedule-slots { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+    .weekly-schedule-slot-btn {
+      padding: 6px 11px; min-height: 34px; background: var(--primary-soft); color: var(--primary-hover);
+      border: 1px solid var(--primary-border); border-radius: 7px; font-size: 0.8rem; font-weight: 600;
+      max-width: 210px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .weekly-schedule-slot-btn:hover { background: var(--primary-color); color: #ffffff; border-color: var(--primary-color); }
+    .weekly-schedule-slot-btn.active { background: var(--header-bg); color: #ffffff; border-color: var(--header-bg); }
+    .weekly-schedule-empty { color: #94a3b8; font-size: 0.8rem; padding-top: 6px; }
+
+    .slot-editor-box { margin-top: 14px; padding: 14px; background: var(--surface-muted); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+    .slot-editor-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .slot-editor-header h4 { margin: 0; font-size: 0.94rem; color: var(--header-bg); }
+    .slot-editor-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+    .legacy-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf2f7; }
+    .legacy-details summary { cursor: pointer; font-size: 0.86rem; font-weight: 700; color: var(--text-muted); padding: 4px 0; user-select: none; }
+    .legacy-selectors { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+    .timetable-weeks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .timetable-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+    .timetable-periods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .timetable-select-btn {
+      padding: 8px 4px; min-height: 36px; background: var(--surface-subtle); color: var(--text-color);
+      border: 1px solid transparent; border-radius: 7px; font-size: 0.8rem; font-weight: 600;
+    }
+    .timetable-select-btn.active { background: var(--primary-color); color: #ffffff; }
+
+    /* =====================================
+       モーダル共通（一括登録・確認ダイアログ）
+    ===================================== */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 100; background: rgba(15, 23, 42, 0.52);
+      backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-dialog {
+      width: 100%; max-width: 560px;
+      max-height: calc(100vh - 32px);
+      max-height: calc(100dvh - 32px);
+      background: #ffffff; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-dialog.confirm-dialog { max-width: 400px; }
+    .modal-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 14px 18px; border-bottom: 1px solid var(--border-color); background: var(--surface-muted);
+    }
+    .modal-header h3 { margin: 0; font-size: 1.02rem; color: var(--header-bg); }
+    .modal-step-badge {
+      display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+      background: var(--primary-soft); color: var(--primary-color); border: 1px solid var(--primary-border);
+      font-size: 0.74rem; font-weight: 700; margin-left: 6px;
+    }
+    .modal-close-btn {
+      width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+      border: none; background: transparent; font-size: 1.25rem; color: var(--text-muted); border-radius: 8px;
+    }
+    .modal-close-btn:hover { background: #e2e8f0; color: var(--text-color); }
+    .modal-body { padding: 16px 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; }
+    .modal-footer {
+      display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px;
+      border-top: 1px solid var(--border-color); background: var(--surface-muted); flex-wrap: wrap;
+    }
+    .modal-footer .btn-primary, .modal-footer .btn-secondary { width: auto; min-width: 120px; }
+
+    /* 一括登録 Step 2 */
+    .bulk-summary-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 12px; margin-bottom: 14px; background: var(--surface-muted);
+      border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 0.84rem; flex-wrap: wrap;
+    }
+    .bulk-block { margin-bottom: 16px; }
+    .bulk-block-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .bulk-block-title { margin: 0; font-size: 0.88rem; font-weight: 700; color: var(--header-bg); }
+    .link-clear-btn { padding: 3px 8px; font-size: 0.75rem; background: transparent; border: none; color: var(--error-text); font-weight: 600; }
+    .link-clear-btn:hover { text-decoration: underline; }
+    .bulk-calendar-wrap { padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #ffffff; }
+    .bulk-cal-day {
+      min-height: 38px; padding: 4px 2px; border-radius: 7px; border: 1px solid #e6ecf3;
+      background: var(--surface-muted); font-size: 0.82rem; font-weight: 600; color: var(--text-color);
+    }
+    .bulk-cal-day.empty { background: transparent; border-color: transparent; pointer-events: none; }
+    .bulk-cal-day.today { border-color: var(--today-border); }
+    .bulk-cal-day.selected { background: var(--primary-color); border-color: var(--primary-color); color: #ffffff; font-weight: 700; }
+
+    .bulk-weekday-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .bulk-weekday-btn {
+      min-height: 44px; padding: 8px 2px; border-radius: 9px; background: var(--surface-subtle);
+      border: 1px solid var(--border-color); font-size: 0.88rem; font-weight: 700; color: var(--text-color);
+    }
+    .bulk-weekday-btn.sun { color: var(--cat-submission); }
+    .bulk-weekday-btn.sat { color: var(--primary-color); }
+    .bulk-weekday-btn.active { background: var(--primary-color); border-color: var(--primary-color); color: #ffffff; }
+
+    .bulk-month-range-panel {
+      margin-top: 12px; padding: 12px; background: var(--primary-soft);
+      border: 1px solid var(--primary-border); border-radius: var(--radius-md); animation: fadeSlideDown 0.18s ease;
+    }
+    @keyframes fadeSlideDown {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .bulk-month-range-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 6px; }
+    .bulk-month-range-sep { font-weight: 700; color: var(--primary-hover); }
+
+    .bulk-target-summary { padding: 12px; background: var(--surface-muted); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: 0.84rem; }
+    .bulk-target-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; max-height: 92px; overflow-y: auto; }
+    .bulk-target-chip {
+      display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+      background: #ffffff; border: 1px solid var(--border-color); font-size: 0.74rem; font-weight: 600; color: var(--text-color);
+    }
+
+    /* 確認モーダル */
+    .confirm-message { margin: 0; font-size: 0.95rem; line-height: 1.6; color: var(--text-color); }
+
+    /* =====================================
+       レスポンシブ（タブレット以下）
+    ===================================== */
+    @media (max-width: 900px) {
+      .dashboard-container { grid-template-columns: 1fr; }
+      .weekly-schedule-rows { grid-template-columns: 1fr; }
+      .chart-container { max-width: 380px; height: 310px; }
+    }
+
+    /* =====================================
+       レスポンシブ（スマホ縦画面最適化）
+    ===================================== */
+    @media (max-width: 600px) {
+      body { padding-bottom: 24px; }
+      .app-header { padding: 13px 12px 11px; }
+      .app-header h1 { font-size: 1.08rem; }
+      .app-header p { font-size: 0.72rem; }
+      .quick-nav { display: flex; }
+      .app-main { margin-top: 12px; padding: 0 10px; gap: 14px; }
+      .dashboard-container { gap: 14px; }
+      .left-panel, .right-panel { gap: 14px; }
+      .card { padding: 14px; border-radius: 12px; scroll-margin-top: 58px; }
+      .card-title { font-size: 0.98rem; margin-bottom: 12px; }
+
+      /* 開始・終了日時は縦並びで見やすく */
+      .form-row-datetime { grid-template-columns: 1fr; gap: 0; }
+
+      /* iOS自動ズーム防止（16px以上） */
+      input, select, textarea, .form-control, .memo-textarea, .memo-date-picker, .weekly-schedule-input { font-size: 16px; }
+
+      .cal-day { min-height: 46px; font-size: 0.85rem; }
+      .cal-nav-btn { padding: 6px 9px; font-size: 0.78rem; }
+      .cal-title { font-size: 0.96rem; }
+      .chart-container { height: 290px; max-width: 340px; }
+
+      .list-header-ctrl { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .bulk-delete-actions { width: 100%; }
+      .bulk-delete-actions .btn-danger-outline { flex: 1; }
+
+      .task-item { padding: 11px 10px; gap: 8px; }
+      .task-title { font-size: 0.92rem; }
+      .icon-btn { min-width: 36px; min-height: 36px; }
+
+      .memo-controls { flex-direction: column; align-items: stretch; }
+      .memo-nav-group { width: 100%; justify-content: space-between; }
+      .memo-nav-btn { flex: 1; text-align: center; }
+      .memo-date-picker { width: 100%; }
+
+      .weekly-schedule-display-row { gap: 6px; }
+      .weekly-schedule-display-label { width: 44px; font-size: 0.8rem; }
+      .weekly-schedule-slot-btn { max-width: 165px; }
+
+      .modal-backdrop { padding: 10px; align-items: flex-end; }
+      .modal-dialog {
+        max-height: calc(100vh - 20px);
+        max-height: calc(100dvh - 20px);
+        border-radius: 16px;
+      }
+      .modal-footer .btn-primary, .modal-footer .btn-secondary, .modal-footer .btn-outline { flex: 1; min-width: 0; }
+
+      .bulk-month-range-row { grid-template-columns: 1fr; gap: 6px; }
+      .bulk-month-range-sep { text-align: center; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= ヘッダー ================= -->
+  <header class="app-header">
+    <h1>SS情報班 予定管理ダッシュボード</h1>
+    <p>予定・提出物・24時間グラフ・日付メモ・時間割をまとめて管理</p>
+  </header>
+
+  <!-- スマホ縦画面用クイックナビ -->
+  <nav class="quick-nav" aria-label="セクション移動">
+    <a href="#addTaskCard">＋追加</a>
+    <a href="#calendarCard">📅カレンダー</a>
+    <a href="#chartCard">📊グラフ</a>
+    <a href="#taskListCard">📋予定一覧</a>
+    <a href="#dateMemoCard">📝日付メモ</a>
+    <a href="#weeklyScheduleCard">🕒時間割</a>
+  </nav>
+
+  <!-- ================= メイン領域 ================= -->
+  <main class="app-main">
+    <div class="dashboard-container">
+
+      <!-- ================= 左パネル（予定追加 ＆ カレンダー） ================= -->
+      <div class="left-panel">
+
+        <!-- 予定追加フォーム -->
+        <section class="card" id="addTaskCard" aria-labelledby="addTaskHeading">
+          <h2 class="card-title" id="addTaskHeading">📝 新しい予定を追加</h2>
+
+          <form id="addTaskForm" novalidate>
+            <div class="form-group">
+              <label for="taskTitle">予定のタイトル</label>
+              <input type="text" id="taskTitle" class="form-control" placeholder="例: 数学レポート提出" maxlength="100" autocomplete="off">
+            </div>
+
+            <div class="form-row form-row-datetime" id="taskTimeRow">
+              <div class="form-group" id="taskDatetimeGroup">
+                <label for="taskDatetime">開始日時</label>
+                <input type="datetime-local" id="taskDatetime" class="form-control">
+              </div>
+              <div class="form-group" id="taskEndDatetimeGroup">
+                <label for="taskEndDatetime" id="taskEndDatetimeLabel">終了日時（未入力なら+1時間）</label>
+                <input type="datetime-local" id="taskEndDatetime" class="form-control">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="taskPriority">重要度</label>
+                <select id="taskPriority" class="form-control">
+                  <option value="high">高 (赤)</option>
+                  <option value="medium" selected>中 (黄)</option>
+                  <option value="low">低 (緑)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="taskCategory">フォルダ</label>
+                <select id="taskCategory" class="form-control">
+                  <option value="submission">提出物</option>
+                  <option value="study">勉強</option>
+                  <option value="club">部活</option>
+                  <option value="work">仕事</option>
+                  <option value="house">家事</option>
+                  <option value="hobby">趣味</option>
+                  <option value="other" selected>その他</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-actions-stack">
+              <button type="submit" class="btn-primary">予定を追加する</button>
+              <button type="button" id="openBulkAddBtn" class="btn-secondary">＋ 予定を一括登録する</button>
+            </div>
+
+            <div id="taskFormStatus" class="status-message" role="status" aria-live="polite"></div>
+          </form>
+        </section>
+
+        <!-- カレンダー -->
+        <section class="card" id="calendarCard" aria-labelledby="calMonthTitle">
+          <div class="cal-header-ctrl">
+            <button type="button" id="prevMonthBtn" class="cal-nav-btn">◀ 前月</button>
+            <h2 id="calMonthTitle" class="cal-title"></h2>
+            <button type="button" id="nextMonthBtn" class="cal-nav-btn">次月 ▶</button>
+          </div>
+
+          <div id="pendingSubmissionBanner" class="pending-banner" hidden>
+            <span id="pendingSubmissionText"></span>
+            <button type="button" id="showPendingSubmissionsBtn">提出物を表示</button>
+          </div>
+
+          <div class="calendar-legend" aria-label="カレンダーの色分け説明">
+            <span class="legend-item"><span class="legend-swatch today"></span>今日</span>
+            <span class="legend-item"><span class="legend-swatch submission"></span>提出物（未完了）</span>
+            <span class="legend-item"><span class="legend-dot task"></span>予定あり</span>
+            <span class="legend-item"><span class="legend-dot memo"></span>メモあり</span>
+          </div>
+
+          <div class="calendar-header" aria-hidden="true">
+            <span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span>
+          </div>
+          <div class="calendar-grid" id="calendarGrid"></div>
+
+          <div id="calendarFilterStatus" class="filter-status" hidden>
+            <span id="filterDateText"></span>
+            <button type="button" id="clearDateFilterBtn" class="btn-clear-filter">すべての予定を表示</button>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- ================= 右パネル（円グラフ ＆ 予定一覧） ================= -->
+      <div class="right-panel">
+
+        <!-- 24時間スケジュール円グラフ -->
+        <section class="card" id="chartCard" aria-labelledby="chartTitleText">
+          <h2 class="card-title" id="chartTitleText">📊 24時間スケジュール（今日）</h2>
+          <div class="chart-container" id="chartContainer">
+            <canvas id="categoryChart" aria-label="24時間スケジュールのドーナツグラフ"></canvas>
+          </div>
+          <div class="chart-legend" id="chartLegend"></div>
+        </section>
+
+        <!-- 予定一覧 -->
+        <section class="card task-list-card" id="taskListCard" aria-labelledby="listTitleText">
+          <div class="list-header-ctrl">
+            <h2 class="card-title" id="listTitleText">📋 予定一覧</h2>
+            <div class="bulk-delete-actions">
+              <button type="button" id="deleteStarredBtn" class="btn-danger-outline">★の削除</button>
+              <button type="button" id="clearCompletedBtn" class="btn-danger-outline">完了済の削除</button>
+            </div>
+          </div>
+
+          <div class="category-tabs" id="categoryTabs" role="tablist" aria-label="フォルダ絞り込み"></div>
+
+          <div id="taskListContainer" class="task-list-container"></div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- ================= 日付ごとのメモ ================= -->
+    <section class="card" id="dateMemoCard" aria-labelledby="dateMemoHeading">
+      <div class="collapsible-header">
+        <h2 class="card-title" id="dateMemoHeading">📝 日付ごとのメモ</h2>
+        <button type="button" id="dateMemoToggleBtn" class="toggle-btn" aria-expanded="true">閉じる ▲</button>
+      </div>
+
+      <div id="dateMemoBody" class="collapsible-body">
+        <div class="memo-controls">
+          <div class="memo-nav-group">
+            <button type="button" id="memoPrevDayBtn" class="memo-nav-btn">◀ 前日</button>
+            <button type="button" id="memoTodayBtn" class="memo-nav-btn today-btn">今日</button>
+            <button type="button" id="memoNextDayBtn" class="memo-nav-btn">翌日 ▶</button>
+          </div>
+          <input type="date" id="memoDatePicker" class="memo-date-picker" aria-label="メモの日付を選択">
+        </div>
+
+        <h3 id="memoSlotTitle" class="memo-slot-title"></h3>
+
+        <label for="dateMemoInput" class="section-description" style="display:block; margin-bottom:6px;">
+          この日の出来事・持ち物・提出メモなどを自由に記録できます（自動保存）
+        </label>
+        <textarea id="dateMemoInput" class="memo-textarea" placeholder="例: 英語ワーク p.24〜26 提出、部活の持ち物確認..."></textarea>
+
+        <div class="memo-footer-row">
+          <button type="button" id="clearDateMemoBtn" class="btn-danger-outline">この日のメモを消去</button>
+          <div id="dateMemoSaveStatus" class="status-message" style="margin-top:0;" role="status" aria-live="polite">自動保存されます</div>
+        </div>
+
+        <div class="memo-saved-dates">
+          <div class="memo-saved-dates-label">メモがある日付</div>
+          <div id="memoSavedDatesList" class="memo-chips"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= その週の時間割 ＆ 旧時間割メモ ================= -->
+    <section class="card" id="weeklyScheduleCard" aria-labelledby="weeklyScheduleHeading">
+      <div class="collapsible-header">
+        <h2 class="card-title" id="weeklyScheduleHeading">📅 その週の時間割</h2>
+        <button type="button" id="weeklyScheduleToggleBtn" class="toggle-btn" aria-expanded="true">閉じる ▲</button>
+      </div>
+
+      <div id="weeklyScheduleBody" class="collapsible-body">
+        <p class="section-description">
+          曜日ごとに時間割の参照先を登録してください（例：A月1 A月2）。全角の英数字は自動で半角になります。
+        </p>
+
+        <div id="weeklyScheduleRows" class="weekly-schedule-rows"></div>
+
+        <button type="button" id="saveWeeklyScheduleBtn" class="btn-primary">時間割を登録</button>
+        <div id="weeklyScheduleStatus" class="status-message" role="status" aria-live="polite"></div>
+
+        <div id="weeklyScheduleDisplay" class="weekly-schedule-display"></div>
+
+        <!-- スロット内容編集パネル -->
+        <div id="slotEditorBox" class="slot-editor-box" hidden>
+          <div class="slot-editor-header">
+            <h4 id="slotEditorTitle"></h4>
+            <button type="button" id="appendSlotToDateMemoBtn" class="btn-outline">選択日のメモへ追記</button>
+          </div>
+          <label for="slotEditorTextarea" class="section-description" style="display:block; margin-bottom:6px;">
+            このコマの授業名・持ち物・メモ（自動保存）
+          </label>
+          <textarea id="slotEditorTextarea" class="memo-textarea" style="min-height:95px;" placeholder="例: 物理（実験レポート持参）"></textarea>
+          <div class="slot-editor-actions">
+            <button type="button" id="closeSlotEditorBtn" class="btn-outline">閉じる</button>
+            <div id="slotEditorStatus" class="status-message" style="margin-top:0;" role="status" aria-live="polite">自動保存されます</div>
+          </div>
+        </div>
+
+        <!-- 旧週別時間割データ（A〜D週 × 月〜日 × 1〜8限） -->
+        <details class="legacy-details">
+          <summary>すべての時間割枠（A〜D週・1〜8時間目）を開く</summary>
+          <div class="legacy-selectors">
+            <div id="legacyWeekSelector" class="timetable-weeks"></div>
+            <div id="legacyDaySelector" class="timetable-days"></div>
+            <div id="legacyPeriodSelector" class="timetable-periods"></div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 一括登録モーダル ================= -->
+  <div id="bulkAddModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bulkModalTitle" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="bulkModalTitle">
+          予定の一括登録
+          <span id="bulkStepBadge" class="modal-step-badge">ステップ 1 / 2</span>
+        </h3>
+        <button type="button" id="bulkCloseBtn" class="modal-close-btn" aria-label="閉じる">×</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- ステップ 1: 時間・ジャンル設定 -->
+        <div id="bulkStep1">
+          <p class="section-description">
+            まず予定のタイトル・時間帯・重要度・ジャンルを設定してください（日付は次の画面で選びます）。終了時刻が開始時刻以前の場合は翌日終了として登録します。
+          </p>
+
+          <div class="form-group">
+            <label for="bulkTaskTitle">予定のタイトル</label>
+            <input type="text" id="bulkTaskTitle" class="form-control" placeholder="例: 部活・英語課題" maxlength="100" autocomplete="off">
+          </div>
+
+          <div class="form-row" id="bulkTimeRow">
+            <div class="form-group" id="bulkStartTimeGroup">
+              <label for="bulkStartTime">開始時刻</label>
+              <input type="time" id="bulkStartTime" class="form-control" value="16:00">
+            </div>
+            <div class="form-group" id="bulkEndTimeGroup">
+              <label for="bulkEndTime" id="bulkEndTimeLabel">終了時刻（未入力なら+1時間）</label>
+              <input type="time" id="bulkEndTime" class="form-control">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="bulkPriority">重要度</label>
+              <select id="bulkPriority" class="form-control">
+                <option value="high">高 (赤)</option>
+                <option value="medium" selected>中 (黄)</option>
+                <option value="low">低 (緑)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="bulkCategory">フォルダ</label>
+              <select id="bulkCategory" class="form-control">
+                <option value="submission">提出物</option>
+                <option value="study">勉強</option>
+                <option value="club">部活</option>
+                <option value="work">仕事</option>
+                <option value="house">家事</option>
+                <option value="hobby">趣味</option>
+                <option value="other" selected>その他</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="bulkStep1Status" class="status-message" role="alert"></div>
+        </div>
+
+        <!-- ステップ 2: カレンダー・曜日・何月〜何月 -->
+        <div id="bulkStep2" hidden>
+          <div class="bulk-summary-bar">
+            <span id="bulkSettingSummary"></span>
+            <button type="button" id="bulkEditSettingsBtn" class="btn-outline" style="padding:4px 10px; font-size:0.78rem;">設定を編集</button>
+          </div>
+
+          <!-- カレンダー選択（複数日タップ） -->
+          <div class="bulk-block">
+            <div class="bulk-block-header">
+              <h4 class="bulk-block-title">📅 日にちをカレンダーで選択（複数可）</h4>
+              <button type="button" id="bulkClearDatesBtn" class="link-clear-btn" hidden>選択日をクリア</button>
+            </div>
+            <div class="bulk-calendar-wrap">
+              <div class="cal-header-ctrl" style="margin-bottom:8px;">
+                <button type="button" id="bulkPrevMonthBtn" class="cal-nav-btn">◀ 前月</button>
+                <span id="bulkCalMonthTitle" class="cal-title" style="font-size:0.96rem;"></span>
+                <button type="button" id="bulkNextMonthBtn" class="cal-nav-btn">次月 ▶</button>
+              </div>
+              <div class="calendar-header" aria-hidden="true">
+                <span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span>
+              </div>
+              <div id="bulkCalendarGrid" class="calendar-grid"></div>
+            </div>
+          </div>
+
+          <!-- 曜日ボタン -->
+          <div class="bulk-block">
+            <div class="bulk-block-header">
+              <h4 class="bulk-block-title">🗓️ 曜日でまとめて選択</h4>
+              <button type="button" id="bulkClearWeekdaysBtn" class="link-clear-btn" hidden>曜日をクリア</button>
+            </div>
+            <div id="bulkWeekdaySelector" class="bulk-weekday-grid"></div>
+
+            <!-- 曜日ボタンが押されたときだけ出現する「何月〜何月」指定 -->
+            <div id="bulkMonthRangePanel" class="bulk-month-range-panel" hidden>
+              <strong style="font-size:0.86rem; color:var(--primary-hover);">何月〜何月（対象期間）</strong>
+              <div class="bulk-month-range-row">
+                <select id="bulkStartMonth" class="form-control" aria-label="開始月"></select>
+                <span class="bulk-month-range-sep">〜</span>
+                <select id="bulkEndMonth" class="form-control" aria-label="終了月"></select>
+              </div>
+              <div id="bulkMonthRangeNote" class="section-description" style="margin:6px 0 0; font-size:0.76rem;">
+                指定した期間の選択曜日すべてに予定を追加します（最大24か月）。今日より前の日付は対象外です。
+              </div>
+            </div>
+          </div>
+
+          <!-- 登録対象プレビュー -->
+          <div class="bulk-target-summary">
+            <div id="bulkTargetCountText" style="font-weight:700; color:var(--header-bg);"></div>
+            <div id="bulkTargetChips" class="bulk-target-chips"></div>
+          </div>
+
+          <div id="bulkStep2Status" class="status-message" role="alert"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="bulkCancelBtn" class="btn-outline">キャンセル</button>
+        <button type="button" id="bulkBackBtn" class="btn-outline" hidden>← 戻る</button>
+        <button type="button" id="bulkNextBtn" class="btn-primary">次へ →</button>
+        <button type="button" id="bulkSubmitBtn" class="btn-primary" hidden>一括登録する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= カスタム確認モーダル（confirm代替） ================= -->
+  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" hidden>
+    <div class="modal-dialog confirm-dialog">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle">確認</h3>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" class="confirm-message"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="confirmCancelBtn" class="btn-outline">キャンセル</button>
+        <button type="button" id="confirmOkBtn" class="btn-danger">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= アプリケーションスクリプト ================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================
+         定数・ストレージキー・初期状態
+      ===================================== */
+      const TASKS_STORAGE_KEY = 'my_tasks';
+      const DATE_MEMOS_STORAGE_KEY = 'my_date_memos';
+      const TIMETABLE_STORAGE_KEY = 'my_timetable';
+      const WEEKLY_SCHEDULE_STORAGE_KEY = 'my_weekly_schedule';
+
+      const TIMETABLE_WEEKS = ['A', 'B', 'C', 'D'];
+      const TIMETABLE_DAYS = ['月', '火', '水', '木', '金', '土', '日'];
+      const TIMETABLE_PERIODS = [1, 2, 3, 4, 5, 6, 7, 8];
+      const JS_DAY_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
+
+      const categories = {
+        all: 'すべて',
+        starred: '★ お気に入り',
+        submission: '提出物',
+        study: '勉強',
+        club: '部活',
+        work: '仕事',
+        house: '家事',
+        hobby: '趣味',
+        other: 'その他'
+      };
+
+      const priorityLabels = { high: '高', medium: '中', low: '低' };
+      const priorityColors = { high: '#ef4444', medium: '#f59e0b', low: '#22c55e' };
+
+      const categoryColors = {
+        submission: '#e11d48',
+        study: '#0891b2',
+        club: '#2e7d32',
+        work: '#2563eb',
+        house: '#f472b6',
+        hobby: '#7c3aed',
+        other: '#ea580c'
+      };
+
+      const initialNow = new Date();
+
+      // 【修正1】loadTasks() が generateTaskId() を呼ぶため、tasks より前に宣言する（TDZエラー防止）
+      let lastGeneratedTaskId = 0;
+
+      let tasks = loadTasks();
+      let dateMemos = loadDateMemos();
+      let timetableData = loadTimetableData();
+      let weeklyScheduleData = loadWeeklySchedule();
+
+      let currentFilter = 'all';
+      let selectedDateStr = null;
+      let calDate = new Date(initialNow.getFullYear(), initialNow.getMonth(), 1);
+      let memoDateStr = formatDateStr(initialNow);
+
+      let activeTimetableWeek = 'A';
+      let activeTimetableDay = '月';
+      let activeTimetablePeriod = 1;
+      let isSlotEditorOpen = false;
+
+      let categoryChart = null;
+      let confirmResolver = null;
+      let memoRefreshTimer = null;
+      let lastViewportWidth = window.innerWidth;
+
+      // 一括登録ウィザードの状態
+      const bulkState = {
+        step: 1,
+        title: '',
+        startTime: '16:00',
+        endTime: '',
+        priority: 'medium',
+        category: 'other',
+        calDate: new Date(initialNow.getFullYear(), initialNow.getMonth(), 1),
+        selectedDates: new Set(),
+        selectedWeekdays: new Set()
+      };
+
+      /* =====================================
+         日付・文字列ヘルパー（タイムゾーンずれ防止）
+      ===================================== */
+      function pad2(n) {
+        return String(n).padStart(2, '0');
+      }
+
+      function formatDateStr(dateObj) {
+        return `${dateObj.getFullYear()}-${pad2(dateObj.getMonth() + 1)}-${pad2(dateObj.getDate())}`;
+      }
+
+      function formatDateTimeLocal(dateObj) {
+        return `${formatDateStr(dateObj)}T${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}`;
+      }
+
+      function formatTimeHHMM(dateObj) {
+        return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}`;
+      }
+
+      function parseLocalDate(dateStr) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
+        if (!match) return new Date(NaN);
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      }
+
+      function formatJapaneseDateLabel(dateStr, includeYear) {
+        const d = parseLocalDate(dateStr);
+        if (Number.isNaN(d.getTime())) return String(dateStr || '');
+        const dow = JS_DAY_LABELS[d.getDay()];
+        if (includeYear) {
+          return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${dow}）`;
+        }
+        return `${d.getMonth() + 1}月${d.getDate()}日（${dow}）`;
+      }
+
+      function getTaskDateStr(task) {
+        if (!task) return '';
+        const primary = task.category === 'submission'
+          ? (task.endDatetime || task.datetime)
+          : (task.datetime || task.endDatetime);
+        if (typeof primary !== 'string') return '';
+        const match = /^(\d{4}-\d{2}-\d{2})/.exec(primary);
+        return match ? match[1] : '';
+      }
+
+      function getTaskSortTime(task) {
+        if (!task) return 0;
+        const primary = task.category === 'submission'
+          ? (task.endDatetime || task.datetime)
+          : (task.datetime || task.endDatetime);
+        const ts = new Date(primary).getTime();
+        return Number.isNaN(ts) ? 0 : ts;
+      }
+
+      // 開始〜終了の期間を返す（終了未設定・不正なら開始+1時間）。提出物や開始なしは null
+      function getTaskRange(task) {
+        if (!task || task.category === 'submission' || !task.datetime) return null;
+        const startDt = new Date(task.datetime);
+        if (Number.isNaN(startDt.getTime())) return null;
+        const rawEnd = task.endDatetime
+          ? new Date(task.endDatetime)
+          : new Date(startDt.getTime() + 3600000);
+        const endDt = !Number.isNaN(rawEnd.getTime()) && rawEnd > startDt
+          ? rawEnd
+          : new Date(startDt.getTime() + 3600000);
+        return { start: startDt, end: endDt };
+      }
+
+      // 予定が指定日にかかっているか（日またぎ対応）
+      function taskOverlapsDate(task, dateStr) {
+        if (getTaskDateStr(task) === dateStr) return true;
+        const range = getTaskRange(task);
+        if (!range) return false;
+        const dayStart = parseLocalDate(dateStr);
+        if (Number.isNaN(dayStart.getTime())) return false;
+        const dayEnd = new Date(dayStart.getTime());
+        dayEnd.setDate(dayEnd.getDate() + 1);
+        return range.start < dayEnd && range.end > dayStart;
+      }
+
+      function toHalfWidth(str) {
+        return String(str || '').replace(/[Ａ-Ｚａ-ｚ０-９]/g, ch =>
+          String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)
+        );
+      }
+
+      function generateTaskId() {
+        const nowId = Date.now();
+        lastGeneratedTaskId = Math.max(nowId, lastGeneratedTaskId + 1);
+        return lastGeneratedTaskId;
+      }
+
+      function setStatus(el, message, type) {
+        if (!el) return;
+        el.textContent = message;
+        el.classList.remove('is-success', 'is-error', 'is-neutral');
+        if (type === 'success') el.classList.add('is-success');
+        else if (type === 'error') el.classList.add('is-error');
+        else el.classList.add('is-neutral');
+      }
+
+      /* =====================================
+         データ読み込み・保存
+      ===================================== */
+      function loadTasks() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(TASKS_STORAGE_KEY) || '[]');
+          if (!Array.isArray(parsed)) return [];
+          return parsed
+            .filter(item => {
+              if (!item || typeof item !== 'object' || typeof item.title !== 'string') return false;
+              const hasStart = typeof item.datetime === 'string' && item.datetime.trim().length > 0;
+              const hasEnd = typeof item.endDatetime === 'string' && item.endDatetime.trim().length > 0;
+              return hasStart || hasEnd;
+            })
+            .map(item => ({
+              id: typeof item.id === 'number' ? item.id : generateTaskId(),
+              title: item.title,
+              datetime: typeof item.datetime === 'string' ? item.datetime : '',
+              endDatetime: typeof item.endDatetime === 'string' ? item.endDatetime : '',
+              priority: priorityColors[item.priority] ? item.priority : 'medium',
+              category: categoryColors[item.category] ? item.category : 'other',
+              isStarred: Boolean(item.isStarred),
+              isCleared: Boolean(item.isCleared)
+            }));
+        } catch (e) {
+          console.error('予定データ読み込みエラー:', e);
+          return [];
+        }
+      }
+
+      // 【修正2】保存の成否を返す。呼び出し側は失敗時に成功メッセージを出さない
+      function saveTasksAndRender() {
+        let ok = true;
+        try {
+          localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(tasks));
+        } catch (e) {
+          ok = false;
+          console.error('予定データ保存エラー:', e);
+          setStatus(
+            document.getElementById('taskFormStatus'),
+            '保存できませんでした（ブラウザの保存容量を確認してください）。',
+            'error'
+          );
+        }
+        renderAllTaskViews();
+        return ok;
+      }
+
+      function loadDateMemos() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(DATE_MEMOS_STORAGE_KEY) || '{}');
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+          const cleaned = {};
+          Object.keys(parsed).forEach(key => {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(key) && typeof parsed[key] === 'string' && parsed[key].length > 0) {
+              cleaned[key] = parsed[key];
+            }
+          });
+          return cleaned;
+        } catch (e) {
+          console.error('日付メモ読み込みエラー:', e);
+          return {};
+        }
+      }
+
+      function createEmptyTimetable() {
+        const data = {};
+        TIMETABLE_WEEKS.forEach(w => {
+          data[w] = {};
+          TIMETABLE_DAYS.forEach(d => {
+            data[w][d] = {};
+            TIMETABLE_PERIODS.forEach(p => {
+              data[w][d][p] = '';
+            });
+          });
+        });
+        return data;
+      }
+
+      function loadTimetableData() {
+        const data = createEmptyTimetable();
+        try {
+          const saved = JSON.parse(localStorage.getItem(TIMETABLE_STORAGE_KEY) || '{}');
+          if (!saved || typeof saved !== 'object') return data;
+          TIMETABLE_WEEKS.forEach(w => {
+            TIMETABLE_DAYS.forEach(d => {
+              TIMETABLE_PERIODS.forEach(p => {
+                const val = saved[w]?.[d]?.[p];
+                if (typeof val === 'string') {
+                  data[w][d][p] = val;
+                }
+              });
+            });
+          });
+        } catch (e) {
+          console.error('時間割データ読み込みエラー:', e);
+        }
+        return data;
+      }
+
+      function loadWeeklySchedule() {
+        const data = {};
+        TIMETABLE_DAYS.forEach(d => { data[d] = []; });
+        try {
+          const saved = JSON.parse(localStorage.getItem(WEEKLY_SCHEDULE_STORAGE_KEY) || '{}');
+          if (!saved || typeof saved !== 'object') return data;
+          TIMETABLE_DAYS.forEach(d => {
+            if (!Array.isArray(saved[d])) return;
+            data[d] = saved[d]
+              .map(item => toHalfWidth(typeof item === 'string' ? item : item?.slot).toUpperCase().trim())
+              .filter(slot => /^[ABCD][月火水木金土日][1-8]$/.test(slot));
+          });
+        } catch (e) {
+          console.error('週間時間割読み込みエラー:', e);
+        }
+        return data;
+      }
+
+      function hasMemoOnDate(dateStr) {
+        return typeof dateMemos[dateStr] === 'string' && dateMemos[dateStr].trim().length > 0;
+      }
+
+      function hasPendingSubmissionOnDate(dateStr) {
+        return tasks.some(
+          t => t.category === 'submission' && !t.isCleared && getTaskDateStr(t) === dateStr
+        );
+      }
+
+      /* =====================================
+         カスタム確認モーダル（confirm代替）
+      ===================================== */
+      function askConfirm(message, okLabel) {
+        const modal = document.getElementById('confirmModal');
+        const msgEl = document.getElementById('confirmModalMessage');
+        const okBtn = document.getElementById('confirmOkBtn');
+        const cancelBtn = document.getElementById('confirmCancelBtn');
+        if (!modal || !msgEl || !okBtn || !cancelBtn) {
+          return Promise.resolve(false);
+        }
+
+        // 確認中に再度呼ばれた場合、前のPromiseをキャンセル扱いで解決しておく
+        if (confirmResolver) closeConfirm(false);
+
+        msgEl.textContent = message;
+        okBtn.textContent = okLabel || 'OK';
+        modal.hidden = false;
+        okBtn.focus();
+
+        return new Promise(resolve => {
+          confirmResolver = resolve;
+        });
+      }
+
+      function closeConfirm(result) {
+        const modal = document.getElementById('confirmModal');
+        if (modal) modal.hidden = true;
+        if (confirmResolver) {
+          const resolver = confirmResolver;
+          confirmResolver = null;
+          resolver(result);
+        }
+      }
+
+      /* =====================================
+         予定一覧の高さをカレンダーと同期
+      ===================================== */
+      function syncTaskListHeight() {
+        const listContainer = document.getElementById('taskListContainer');
+        const calendarCard = document.getElementById('calendarCard');
+        const listCard = document.getElementById('taskListCard');
+        if (!listContainer || !calendarCard || !listCard) return;
+
+        const isMobileStacked = window.innerWidth <= 900;
+        const headerCtrl = listCard.querySelector('.list-header-ctrl');
+        const tabs = document.getElementById('categoryTabs');
+        const listCardStyle = window.getComputedStyle(listCard);
+        const padTop = parseFloat(listCardStyle.paddingTop) || 0;
+        const padBottom = parseFloat(listCardStyle.paddingBottom) || 0;
+
+        const headerHeight = headerCtrl
+          ? headerCtrl.offsetHeight + (parseFloat(window.getComputedStyle(headerCtrl).marginBottom) || 0)
+          : 0;
+        const tabsHeight = tabs
+          ? tabs.offsetHeight + (parseFloat(window.getComputedStyle(tabs).marginBottom) || 0)
+          : 0;
+
+        const calHeight = calendarCard.offsetHeight;
+        if (calHeight <= 0) return;
+
+        const targetHeight = Math.round(calHeight - padTop - padBottom - headerHeight - tabsHeight);
+
+        if (isMobileStacked) {
+          const mobileMax = Math.max(240, Math.min(targetHeight, Math.round(window.innerHeight * 0.58), 440));
+          listContainer.style.height = 'auto';
+          listContainer.style.maxHeight = `${mobileMax}px`;
+        } else {
+          const pcHeight = Math.max(240, targetHeight);
+          listContainer.style.height = `${pcHeight}px`;
+          listContainer.style.maxHeight = `${pcHeight}px`;
+        }
+      }
+
+      /* =====================================
+         フィルター表示・全体再描画
+      ===================================== */
+      function renderAllTaskViews() {
+        renderCategoryTabs();
+        renderTasks();
+        renderCalendar();
+        safeRenderChart();
+        syncTaskListHeight();
+      }
+
+      function safeRenderChart() {
+        try {
+          renderChart();
+        } catch (e) {
+          console.error('円グラフの描画エラー:', e);
+        }
+      }
+
+      function updateFilterStatus() {
+        const statusEl = document.getElementById('calendarFilterStatus');
+        const textEl = document.getElementById('filterDateText');
+        const titleEl = document.getElementById('listTitleText');
+
+        if (selectedDateStr) {
+          const d = parseLocalDate(selectedDateStr);
+          if (!Number.isNaN(d.getTime())) {
+            const label = formatJapaneseDateLabel(selectedDateStr, false);
+            if (textEl) textEl.textContent = `選択中: ${label}`;
+            if (titleEl) titleEl.textContent = `📋 ${d.getMonth() + 1}月${d.getDate()}日の予定`;
+          }
+          if (statusEl) statusEl.hidden = false;
+        } else {
+          if (statusEl) statusEl.hidden = true;
+          if (titleEl) titleEl.textContent = '📋 予定一覧';
+        }
+      }
+
+      function clearDateFilter() {
+        selectedDateStr = null;
+        renderCalendar();
+        updateFilterStatus();
+        renderTasks();
+        safeRenderChart();
+      }
+
+      /* =====================================
+         予定の追加・削除・状態切替
+      ===================================== */
+      // 提出物選択時は開始日時を隠し、終了日時（提出期限）のみ入力させる
+      function updateTaskFormForCategory() {
+        const categoryEl = document.getElementById('taskCategory');
+        const timeRow = document.getElementById('taskTimeRow');
+        const startGroup = document.getElementById('taskDatetimeGroup');
+        const startInput = document.getElementById('taskDatetime');
+        const endLabel = document.getElementById('taskEndDatetimeLabel');
+        if (!categoryEl) return;
+
+        const isSubmission = categoryEl.value === 'submission';
+        if (startGroup) startGroup.hidden = isSubmission;
+        if (timeRow) timeRow.classList.toggle('is-single-col', isSubmission);
+        if (endLabel) {
+          endLabel.textContent = isSubmission
+            ? '提出期限（終了日時）'
+            : '終了日時（未入力なら+1時間）';
+        }
+        if (isSubmission && startInput) {
+          startInput.value = '';
+        }
+      }
+
+      function handleAddTask(event) {
+        event.preventDefault();
+
+        const titleEl = document.getElementById('taskTitle');
+        const datetimeEl = document.getElementById('taskDatetime');
+        const endDatetimeEl = document.getElementById('taskEndDatetime');
+        const priorityEl = document.getElementById('taskPriority');
+        const categoryEl = document.getElementById('taskCategory');
+        const statusEl = document.getElementById('taskFormStatus');
+
+        if (!titleEl || !endDatetimeEl) return;
+
+        const title = titleEl.value.trim();
+        let datetime = datetimeEl ? datetimeEl.value : '';
+        let endDatetime = endDatetimeEl.value;
+        const priority = priorityEl ? priorityEl.value : 'medium';
+        const category = categoryEl ? categoryEl.value : 'other';
+        const isSubmission = category === 'submission';
+
+        if (isSubmission) {
+          if (!title || !endDatetime) {
+            setStatus(statusEl, 'タイトルと提出期限（終了日時）を入力してください。', 'error');
+            if (!title) titleEl.focus();
+            else endDatetimeEl.focus();
+            return;
+          }
+
+          const endDate = new Date(endDatetime);
+          if (Number.isNaN(endDate.getTime())) {
+            setStatus(statusEl, '終了日時の形式が正しくありません。', 'error');
+            endDatetimeEl.focus();
+            return;
+          }
+
+          // 提出物は開始時間を登録せず終了日時（期限）のみ保存
+          datetime = '';
+        } else {
+          if (!datetimeEl) return;
+
+          if (!title || !datetime) {
+            setStatus(statusEl, 'タイトルと開始日時を入力してください。', 'error');
+            if (!title) titleEl.focus();
+            else datetimeEl.focus();
+            return;
+          }
+
+          const startDate = new Date(datetime);
+          if (Number.isNaN(startDate.getTime())) {
+            setStatus(statusEl, '開始日時の形式が正しくありません。', 'error');
+            datetimeEl.focus();
+            return;
+          }
+
+          if (!endDatetime) {
+            const autoEnd = new Date(startDate.getTime());
+            autoEnd.setHours(autoEnd.getHours() + 1);
+            endDatetime = formatDateTimeLocal(autoEnd);
+          }
+
+          const endDate = new Date(endDatetime);
+          if (Number.isNaN(endDate.getTime()) || endDate <= startDate) {
+            setStatus(statusEl, '終了日時は開始日時より後の時間を指定してください。', 'error');
+            endDatetimeEl.focus();
+            return;
+          }
+        }
+
+        tasks.push({
+          id: generateTaskId(),
+          title,
+          datetime,
+          endDatetime,
+          priority,
+          category,
+          isStarred: false,
+          isCleared: false
+        });
+
+        titleEl.value = '';
+        if (datetimeEl) datetimeEl.value = '';
+        endDatetimeEl.value = '';
+
+        // 保存に失敗したら、保存エラーを上書きしない
+        if (!saveTasksAndRender()) return;
+
+        setStatus(
+          statusEl,
+          isSubmission
+            ? `提出物「${title}」を追加しました（円グラフには表示されません）。`
+            : `「${title}」を追加しました（フォルダ: ${categories[category] || 'その他'}）。`,
+          'success'
+        );
+      }
+
+      async function bulkDelete(predicate, label) {
+        const targets = tasks.filter(predicate);
+        const statusEl = document.getElementById('taskFormStatus');
+        if (targets.length === 0) {
+          setStatus(statusEl, `${label}の予定はありません。`, 'neutral');
+          return;
+        }
+
+        const confirmed = await askConfirm(`${label}の予定（${targets.length}件）を削除しますか？`, '削除する');
+        if (!confirmed) return;
+
+        tasks = tasks.filter(t => !predicate(t));
+        if (!saveTasksAndRender()) return;
+        setStatus(statusEl, `${label}の予定を${targets.length}件削除しました。`, 'success');
+      }
+
+      async function deleteTask(id) {
+        const target = tasks.find(t => t.id === id);
+        if (!target) return;
+        const confirmed = await askConfirm(`「${target.title}」を削除しますか？`, '削除する');
+        if (!confirmed) return;
+        tasks = tasks.filter(t => t.id !== id);
+        saveTasksAndRender();
+      }
+
+      function toggleStar(id) {
+        const task = tasks.find(t => t.id === id);
+        if (!task) return;
+        task.isStarred = !task.isStarred;
+        saveTasksAndRender();
+      }
+
+      function toggleCleared(id) {
+        const task = tasks.find(t => t.id === id);
+        if (!task) return;
+        task.isCleared = !task.isCleared;
+        saveTasksAndRender();
+      }
+
+      function renderCategoryTabs() {
+        const container = document.getElementById('categoryTabs');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const pendingSubmissionCount = tasks.filter(
+          t => t.category === 'submission' && !t.isCleared
+        ).length;
+
+        Object.keys(categories).forEach(key => {
+          let count = 0;
+          if (key === 'all') count = tasks.length;
+          else if (key === 'starred') count = tasks.filter(t => t.isStarred).length;
+          else count = tasks.filter(t => t.category === key).length;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tab-btn' + (currentFilter === key ? ' active' : '');
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', String(currentFilter === key));
+
+          btn.appendChild(document.createTextNode(categories[key]));
+
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = String(count);
+          btn.appendChild(badge);
+
+          if (key === 'submission' && pendingSubmissionCount > 0) {
+            const pendingBadge = document.createElement('span');
+            pendingBadge.className = 'pending-badge';
+            pendingBadge.textContent = `未完了${pendingSubmissionCount}`;
+            btn.appendChild(pendingBadge);
+          }
+
+          btn.addEventListener('click', () => {
+            currentFilter = key;
+            const listContainer = document.getElementById('taskListContainer');
+            if (listContainer) listContainer.scrollTop = 0;
+            renderCategoryTabs();
+            renderTasks();
+          });
+
+          container.appendChild(btn);
+        });
+      }
+
+      function renderTasks() {
+        const container = document.getElementById('taskListContainer');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const filtered = tasks.filter(t => {
+          if (currentFilter === 'starred') {
+            if (!t.isStarred) return false;
+          } else if (currentFilter !== 'all') {
+            if (t.category !== currentFilter) return false;
+          }
+
+          if (selectedDateStr) {
+            return taskOverlapsDate(t, selectedDateStr);
+          }
+
+          return true;
+        });
+
+        // 未完了を上、完了済みを下にして、それぞれ日時順
+        filtered.sort((a, b) =>
+          (Number(a.isCleared) - Number(b.isCleared)) || (getTaskSortTime(a) - getTaskSortTime(b))
+        );
+
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'task-empty';
+          empty.textContent = '予定はありません';
+          container.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach(task => {
+          const item = document.createElement('div');
+          item.className = `task-item ${task.priority}`;
+          if (task.category === 'submission' && !task.isCleared) {
+            item.classList.add('is-submission-pending');
+          }
+          if (task.isCleared) {
+            item.classList.add('is-cleared');
+          }
+
+          const main = document.createElement('div');
+          main.className = 'task-main';
+
+          const titleEl = document.createElement('strong');
+          titleEl.className = 'task-title';
+          titleEl.textContent = task.title;
+          main.appendChild(titleEl);
+
+          const meta = document.createElement('div');
+          meta.className = 'task-meta';
+
+          let dateTimeLabel = '';
+          const range = getTaskRange(task);
+          if (!range) {
+            const deadlineRaw = task.endDatetime || task.datetime;
+            const deadlineDt = new Date(deadlineRaw);
+            dateTimeLabel = !Number.isNaN(deadlineDt.getTime())
+              ? `期限 ${deadlineDt.getMonth() + 1}/${deadlineDt.getDate()} ${formatTimeHHMM(deadlineDt)}`
+              : `期限 ${deadlineRaw}`;
+          } else {
+            const startDt = range.start;
+            const endDt = range.end;
+            const startDatePart = `${startDt.getMonth() + 1}/${startDt.getDate()}`;
+            const endDatePart = `${endDt.getMonth() + 1}/${endDt.getDate()}`;
+            const startTimePart = formatTimeHHMM(startDt);
+            const endTimePart = formatTimeHHMM(endDt);
+            dateTimeLabel = startDatePart === endDatePart
+              ? `${startDatePart} ${startTimePart}〜${endTimePart}`
+              : `${startDatePart} ${startTimePart}〜${endDatePart} ${endTimePart}`;
+          }
+
+          const timeSpan = document.createElement('span');
+          timeSpan.textContent = dateTimeLabel;
+          meta.appendChild(timeSpan);
+
+          const categoryKey = categoryColors[task.category] ? task.category : 'other';
+          const pill = document.createElement('span');
+          pill.className = `category-pill cat-${categoryKey}`;
+          pill.textContent = categories[categoryKey] || 'その他';
+          meta.appendChild(pill);
+
+          if (task.category === 'submission' && !task.isCleared) {
+            const pendingTag = document.createElement('span');
+            pendingTag.className = 'submission-pending-tag';
+            pendingTag.textContent = '未完了';
+            meta.appendChild(pendingTag);
+          }
+
+          main.appendChild(meta);
+
+          const actions = document.createElement('div');
+          actions.className = 'action-btns';
+
+          const starBtn = document.createElement('button');
+          starBtn.type = 'button';
+          starBtn.className = 'icon-btn star-btn' + (task.isStarred ? ' active' : '');
+          starBtn.textContent = '★';
+          starBtn.setAttribute('aria-label', `${task.title}をお気に入り${task.isStarred ? '解除' : '登録'}`);
+          starBtn.setAttribute('aria-pressed', String(task.isStarred));
+          starBtn.addEventListener('click', () => toggleStar(task.id));
+
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'icon-btn clear-btn' + (task.isCleared ? ' active' : '');
+          clearBtn.textContent = '済';
+          clearBtn.setAttribute('aria-label', `${task.title}を${task.isCleared ? '未完了に戻す' : '完了にする'}`);
+          clearBtn.setAttribute('aria-pressed', String(task.isCleared));
+          clearBtn.addEventListener('click', () => toggleCleared(task.id));
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'icon-btn delete-btn';
+          deleteBtn.textContent = '🗑️';
+          deleteBtn.setAttribute('aria-label', `${task.title}を削除`);
+          deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+          actions.appendChild(starBtn);
+          actions.appendChild(clearBtn);
+          actions.appendChild(deleteBtn);
+
+          item.appendChild(main);
+          item.appendChild(actions);
+          container.appendChild(item);
+        });
+      }
+
+      function changeMonth(diff) {
+        calDate = new Date(calDate.getFullYear(), calDate.getMonth() + diff, 1);
+        renderCalendar();
+      }
+
+      function renderCalendar() {
+        const grid = document.getElementById('calendarGrid');
+        const title = document.getElementById('calMonthTitle');
+        const banner = document.getElementById('pendingSubmissionBanner');
+        const bannerText = document.getElementById('pendingSubmissionText');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        const year = calDate.getFullYear();
+        const month = calDate.getMonth();
+        if (title) title.textContent = `${year}年 ${month + 1}月`;
+
+        const pendingSubmissions = tasks.filter(
+          t => t.category === 'submission' && !t.isCleared
+        );
+        if (banner && bannerText) {
+          if (pendingSubmissions.length > 0) {
+            const monthPrefix = `${year}-${pad2(month + 1)}-`;
+            const monthPending = pendingSubmissions.filter(
+              t => getTaskDateStr(t).startsWith(monthPrefix)
+            ).length;
+            bannerText.textContent = monthPending > 0
+              ? `未完了の提出物: ${pendingSubmissions.length}件（今月 ${monthPending}件）`
+              : `未完了の提出物: ${pendingSubmissions.length}件`;
+            banner.hidden = false;
+          } else {
+            banner.hidden = true;
+          }
+        }
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const lastDate = new Date(year, month + 1, 0).getDate();
+        const todayStr = formatDateStr(new Date());
+
+        for (let i = 0; i < firstDay; i += 1) {
+          const empty = document.createElement('div');
+          empty.className = 'cal-day empty';
+          empty.setAttribute('aria-hidden', 'true');
+          grid.appendChild(empty);
+        }
+
+        for (let day = 1; day <= lastDate; day += 1) {
+          const fullDateStr = `${year}-${pad2(month + 1)}-${pad2(day)}`;
+          const isToday = fullDateStr === todayStr;
+          const isSelected = fullDateStr === selectedDateStr;
+          const hasPendingSub = hasPendingSubmissionOnDate(fullDateStr);
+          // 日またぎの予定は、かかっている全ての日に表示。未完了の提出物とは別に判定
+          const hasOtherTask = tasks.some(
+            t => !(t.category === 'submission' && !t.isCleared) && taskOverlapsDate(t, fullDateStr)
+          );
+          const hasMemo = hasMemoOnDate(fullDateStr);
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'cal-day';
+          if (isToday) cell.classList.add('today');
+          if (hasPendingSub) cell.classList.add('has-pending-submission');
+          if (isSelected) cell.classList.add('selected');
+          cell.setAttribute('aria-pressed', String(isSelected));
+
+          const numSpan = document.createElement('span');
+          numSpan.textContent = String(day);
+          cell.appendChild(numSpan);
+
+          const dots = document.createElement('div');
+          dots.className = 'cal-dots';
+          if (hasPendingSub) {
+            const dot = document.createElement('span');
+            dot.className = 'cal-dot dot-submission';
+            dots.appendChild(dot);
+          }
+          if (hasOtherTask) {
+            const dot = document.createElement('span');
+            dot.className = 'cal-dot dot-task';
+            dots.appendChild(dot);
+          }
+          if (hasMemo) {
+            const dot = document.createElement('span');
+            dot.className = 'cal-dot dot-memo';
+            dots.appendChild(dot);
+          }
+          cell.appendChild(dots);
+
+          const labelParts = [formatJapaneseDateLabel(fullDateStr, false)];
+          if (isToday) labelParts.push('今日');
+          if (hasPendingSub) labelParts.push('未完了の提出物あり');
+          if (hasOtherTask) labelParts.push('予定あり');
+          if (hasMemo) labelParts.push('メモあり');
+          cell.setAttribute('aria-label', labelParts.join('、'));
+
+          cell.addEventListener('click', () => {
+            if (selectedDateStr === fullDateStr) {
+              selectedDateStr = null;
+            } else {
+              selectedDateStr = fullDateStr;
+              memoDateStr = fullDateStr;
+              renderDateMemo();
+            }
+            renderCalendar();
+            updateFilterStatus();
+            renderTasks();
+            safeRenderChart();
+          });
+
+          grid.appendChild(cell);
+        }
+
+        syncTaskListHeight();
+      }
+
+      /* =====================================
+         24時間ドーナツグラフ描画
+      ===================================== */
+      function renderChartLegend() {
+        const legendEl = document.getElementById('chartLegend');
+        if (!legendEl) return;
+        legendEl.innerHTML = '';
+
+        const pGroup = document.createElement('div');
+        pGroup.className = 'chart-legend-group';
+        const pLabel = document.createElement('span');
+        pLabel.className = 'chart-legend-label';
+        pLabel.textContent = '外側(重要度):';
+        pGroup.appendChild(pLabel);
+
+        Object.keys(priorityColors).forEach(key => {
+          const chip = document.createElement('span');
+          chip.className = 'chart-legend-chip';
+          const color = document.createElement('span');
+          color.className = 'chart-legend-color';
+          color.style.backgroundColor = priorityColors[key];
+          chip.appendChild(color);
+          chip.appendChild(document.createTextNode(priorityLabels[key]));
+          pGroup.appendChild(chip);
+        });
+
+        const cGroup = document.createElement('div');
+        cGroup.className = 'chart-legend-group';
+        const cLabel = document.createElement('span');
+        cLabel.className = 'chart-legend-label';
+        cLabel.textContent = '内側(フォルダ):';
+        cGroup.appendChild(cLabel);
+
+        Object.keys(categoryColors).forEach(key => {
+          // 提出物は円グラフ非表示のため凡例からも除外
+          if (key === 'submission') return;
+          const chip = document.createElement('span');
+          chip.className = 'chart-legend-chip';
+          const color = document.createElement('span');
+          color.className = 'chart-legend-color';
+          color.style.backgroundColor = categoryColors[key];
+          chip.appendChild(color);
+          chip.appendChild(document.createTextNode(categories[key]));
+          cGroup.appendChild(chip);
+        });
+
+        const note = document.createElement('span');
+        note.className = 'chart-legend-note';
+        note.textContent = '（※提出物は非表示）';
+        cGroup.appendChild(note);
+
+        legendEl.appendChild(pGroup);
+        legendEl.appendChild(cGroup);
+      }
+
+      function renderChart() {
+        const container = document.getElementById('chartContainer');
+        const titleEl = document.getElementById('chartTitleText');
+        if (!container) return;
+
+        const targetDateStr = selectedDateStr || formatDateStr(new Date());
+        const dayStart = parseLocalDate(targetDateStr);
+        const dayEnd = new Date(dayStart.getTime());
+        dayEnd.setDate(dayEnd.getDate() + 1);
+
+        if (titleEl && !Number.isNaN(dayStart.getTime())) {
+          titleEl.textContent = `📊 24時間スケジュール（${dayStart.getMonth() + 1}/${dayStart.getDate()}）`;
+        }
+
+        if (typeof Chart === 'undefined') {
+          if (!container.querySelector('.chart-fallback')) {
+            container.innerHTML = '';
+            const fallback = document.createElement('div');
+            fallback.className = 'chart-fallback';
+            fallback.textContent = 'グラフ描画ライブラリ（Chart.js）を読み込めませんでした。オフライン時や通信制限下ではグラフ以外の機能をご利用いただけます。';
+            container.appendChild(fallback);
+          }
+          return;
+        }
+
+        let canvas = document.getElementById('categoryChart');
+        if (!canvas) {
+          container.innerHTML = '';
+          canvas = document.createElement('canvas');
+          canvas.id = 'categoryChart';
+          canvas.setAttribute('aria-label', '24時間スケジュールのドーナツグラフ');
+          container.appendChild(canvas);
+        }
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const segments = [];
+        tasks.forEach(task => {
+          // 提出物（および開始日時なし）は円グラフには表示しない
+          const range = getTaskRange(task);
+          if (!range) return;
+          const startDt = range.start;
+          const endDt = range.end;
+
+          if (startDt >= dayEnd || endDt <= dayStart) return;
+
+          const startMin = Math.max(0, Math.round((startDt - dayStart) / 60000));
+          const endMin = Math.min(1440, Math.round((endDt - dayStart) / 60000));
+          if (endMin > startMin) {
+            segments.push({
+              task,
+              startMin,
+              endMin,
+              clippedDay: startDt < dayStart || endDt > dayEnd
+            });
+          }
+        });
+
+        segments.sort((a, b) => a.startMin - b.startMin || (b.endMin - b.startMin) - (a.endMin - a.startMin));
+
+        const labels = [];
+        const durations = [];
+        const pColors = [];
+        const cColors = [];
+        const emptyColor = '#eef2f6';
+
+        const minutesToHHMM = total => {
+          const clamped = Math.max(0, Math.min(1440, total));
+          const h = Math.floor(clamped / 60);
+          const m = clamped % 60;
+          return `${pad2(h)}:${pad2(m)}`;
+        };
+
+        let currentTime = 0;
+
+        segments.forEach(seg => {
+          const actualStart = Math.max(seg.startMin, currentTime);
+          if (actualStart >= 1440) return;
+
+          if (actualStart > currentTime) {
+            labels.push(`空き時間 (${minutesToHHMM(currentTime)}〜${minutesToHHMM(actualStart)})`);
+            durations.push(actualStart - currentTime);
+            pColors.push(emptyColor);
+            cColors.push(emptyColor);
+            currentTime = actualStart;
+          }
+
+          if (seg.endMin > currentTime) {
+            const overlapNote = actualStart > seg.startMin ? ' ※重複調整' : '';
+            const dayNote = seg.clippedDay ? ' ※日またぎ' : '';
+            labels.push(`${seg.task.title} (${minutesToHHMM(currentTime)}〜${minutesToHHMM(seg.endMin)})${overlapNote}${dayNote}`);
+            durations.push(seg.endMin - currentTime);
+            pColors.push(priorityColors[seg.task.priority] || '#94a3b8');
+            cColors.push(categoryColors[seg.task.category] || '#94a3b8');
+            currentTime = seg.endMin;
+          }
+        });
+
+        if (currentTime < 1440) {
+          labels.push(`空き時間 (${minutesToHHMM(currentTime)}〜24:00)`);
+          durations.push(1440 - currentTime);
+          pColors.push(emptyColor);
+          cColors.push(emptyColor);
+        }
+
+        if (categoryChart) {
+          categoryChart.destroy();
+          categoryChart = null;
+        }
+
+        const isCompact = window.innerWidth <= 480;
+        const chartPadding = isCompact ? 34 : 40;
+
+        const clockTicksPlugin = {
+          id: 'clockTicks',
+          afterDraw(chart) {
+            const { ctx: drawCtx, chartArea } = chart;
+            const meta = chart.getDatasetMeta(0);
+            if (!meta || !meta.data || !meta.data[0] || !chartArea) return;
+
+            const x0 = (chartArea.left + chartArea.right) / 2;
+            const y0 = (chartArea.top + chartArea.bottom) / 2;
+            const outerRadius = meta.data[0].outerRadius;
+            if (!outerRadius) return;
+
+            drawCtx.save();
+            drawCtx.font = isCompact ? '700 10px sans-serif' : '700 11px sans-serif';
+            drawCtx.fillStyle = '#475569';
+            drawCtx.strokeStyle = '#94a3b8';
+            drawCtx.lineWidth = 1.5;
+            drawCtx.textAlign = 'center';
+            drawCtx.textBaseline = 'middle';
+
+            const timeLabels = ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'];
+            for (let i = 0; i < 8; i += 1) {
+              const angle = ((i * 3) / 24) * 2 * Math.PI - Math.PI / 2;
+              const innerR = outerRadius;
+              const outerR = outerRadius + 5;
+              const textR = outerRadius + (isCompact ? 18 : 21);
+
+              drawCtx.beginPath();
+              drawCtx.moveTo(x0 + innerR * Math.cos(angle), y0 + innerR * Math.sin(angle));
+              drawCtx.lineTo(x0 + outerR * Math.cos(angle), y0 + outerR * Math.sin(angle));
+              drawCtx.stroke();
+
+              drawCtx.fillText(timeLabels[i], x0 + textR * Math.cos(angle), y0 + textR * Math.sin(angle));
+            }
+            drawCtx.restore();
+          }
+        };
+
+        categoryChart = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '重要度 (外側)',
+                data: durations,
+                backgroundColor: pColors,
+                borderWidth: 1,
+                borderColor: '#ffffff',
+                weight: 1
+              },
+              {
+                label: 'フォルダ (内側)',
+                data: durations,
+                backgroundColor: cColors,
+                borderWidth: 1,
+                borderColor: '#ffffff',
+                weight: 0.85
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false, // ★や「済」を押すたびにアニメーションが再生されないようにする
+            rotation: 0,
+            circumference: 360,
+            layout: {
+              padding: chartPadding
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label(context) {
+                    const label = context.chart.data.labels[context.dataIndex];
+                    const minutes = context.parsed;
+                    const hours = (minutes / 60).toFixed(1);
+                    return `${context.dataset.label}: ${label} (${hours}時間)`;
+                  }
+                }
+              }
+            }
+          },
+          plugins: [clockTicksPlugin]
+        });
+      }
+
+      /* =====================================
+         一括登録ウィザード
+      ===================================== */
+      function populateBulkMonthSelects() {
+        const startSel = document.getElementById('bulkStartMonth');
+        const endSel = document.getElementById('bulkEndMonth');
+        if (!startSel || !endSel) return;
+
+        const now = new Date();
+        const prevStartVal = startSel.value;
+        const prevEndVal = endSel.value;
+
+        startSel.innerHTML = '';
+        endSel.innerHTML = '';
+
+        for (let offset = -6; offset <= 30; offset += 1) {
+          const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+          const value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+          const label = `${d.getFullYear()}年${d.getMonth() + 1}月`;
+
+          const optStart = document.createElement('option');
+          optStart.value = value;
+          optStart.textContent = label;
+          startSel.appendChild(optStart);
+
+          const optEnd = document.createElement('option');
+          optEnd.value = value;
+          optEnd.textContent = label;
+          endSel.appendChild(optEnd);
+        }
+
+        const currentYM = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+        const nextEndDate = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+        const defaultEndYM = `${nextEndDate.getFullYear()}-${pad2(nextEndDate.getMonth() + 1)}`;
+
+        startSel.value = prevStartVal && Array.from(startSel.options).some(o => o.value === prevStartVal)
+          ? prevStartVal
+          : currentYM;
+        endSel.value = prevEndVal && Array.from(endSel.options).some(o => o.value === prevEndVal)
+          ? prevEndVal
+          : defaultEndYM;
+      }
+
+      // 一括登録モーダルで提出物選択時は開始時刻を隠し、終了時刻のみ入力させる
+      function updateBulkFormForCategory() {
+        const categoryEl = document.getElementById('bulkCategory');
+        const timeRow = document.getElementById('bulkTimeRow');
+        const startGroup = document.getElementById('bulkStartTimeGroup');
+        const endLabel = document.getElementById('bulkEndTimeLabel');
+        if (!categoryEl) return;
+
+        const isSubmission = categoryEl.value === 'submission';
+        if (startGroup) startGroup.hidden = isSubmission;
+        if (timeRow) timeRow.classList.toggle('is-single-col', isSubmission);
+        if (endLabel) {
+          endLabel.textContent = isSubmission
+            ? '提出期限（終了時刻）'
+            : '終了時刻（未入力なら+1時間）';
+        }
+      }
+
+      function openBulkAddModal() {
+        const modal = document.getElementById('bulkAddModal');
+        if (!modal) return;
+
+        const normalTitle = document.getElementById('taskTitle');
+        const normalStart = document.getElementById('taskDatetime');
+        const normalEnd = document.getElementById('taskEndDatetime');
+        const normalPriority = document.getElementById('taskPriority');
+        const normalCategory = document.getElementById('taskCategory');
+
+        const bulkTitle = document.getElementById('bulkTaskTitle');
+        const bulkStartTime = document.getElementById('bulkStartTime');
+        const bulkEndTime = document.getElementById('bulkEndTime');
+        const bulkPriority = document.getElementById('bulkPriority');
+        const bulkCategory = document.getElementById('bulkCategory');
+
+        bulkState.step = 1;
+        bulkState.selectedDates = new Set();
+        bulkState.selectedWeekdays = new Set();
+        bulkState.calDate = new Date(calDate.getFullYear(), calDate.getMonth(), 1);
+
+        const isSubmission = normalCategory ? normalCategory.value === 'submission' : false;
+        if (bulkTitle) bulkTitle.value = normalTitle ? normalTitle.value.trim() : '';
+        if (bulkStartTime) {
+          const dtVal = normalStart ? normalStart.value : '';
+          const timeMatch = /T(\d{2}:\d{2})/.exec(dtVal);
+          bulkStartTime.value = !isSubmission && timeMatch ? timeMatch[1] : '16:00';
+        }
+        if (bulkEndTime) {
+          // 提出物・通常予定のどちらでも、入力済みの終了時刻を引き継ぐ
+          const endVal = normalEnd ? normalEnd.value : '';
+          const endMatch = /T(\d{2}:\d{2})/.exec(endVal);
+          bulkEndTime.value = endMatch ? endMatch[1] : '';
+        }
+        if (bulkPriority && normalPriority) bulkPriority.value = normalPriority.value;
+        if (bulkCategory && normalCategory) bulkCategory.value = normalCategory.value;
+
+        updateBulkFormForCategory();
+
+        setStatus(document.getElementById('bulkStep1Status'), '', 'neutral');
+        setStatus(document.getElementById('bulkStep2Status'), '', 'neutral');
+
+        populateBulkMonthSelects();
+        renderBulkStep();
+        modal.hidden = false;
+        if (bulkTitle) bulkTitle.focus();
+      }
+
+      function closeBulkAddModal() {
+        const modal = document.getElementById('bulkAddModal');
+        if (modal) modal.hidden = true;
+      }
+
+      function renderBulkStep() {
+        const step1 = document.getElementById('bulkStep1');
+        const step2 = document.getElementById('bulkStep2');
+        const badge = document.getElementById('bulkStepBadge');
+        const backBtn = document.getElementById('bulkBackBtn');
+        const nextBtn = document.getElementById('bulkNextBtn');
+        const submitBtn = document.getElementById('bulkSubmitBtn');
+
+        const isStep1 = bulkState.step === 1;
+        if (step1) step1.hidden = !isStep1;
+        if (step2) step2.hidden = isStep1;
+        if (badge) badge.textContent = isStep1 ? 'ステップ 1 / 2' : 'ステップ 2 / 2';
+        if (backBtn) backBtn.hidden = isStep1;
+        if (nextBtn) nextBtn.hidden = !isStep1;
+        if (submitBtn) submitBtn.hidden = isStep1;
+
+        if (!isStep1) {
+          const summary = document.getElementById('bulkSettingSummary');
+          if (summary) {
+            let timeText;
+            if (bulkState.category === 'submission') {
+              timeText = `期限 ${bulkState.endTime}`;
+            } else if (bulkState.endTime) {
+              const nextDay = bulkState.endTime < bulkState.startTime ? '翌' : '';
+              timeText = `${bulkState.startTime}〜${nextDay}${bulkState.endTime}`;
+            } else {
+              timeText = `${bulkState.startTime}〜（+1時間）`;
+            }
+            summary.textContent = `「${bulkState.title}」 ${timeText} ・ ${categories[bulkState.category] || 'その他'} ・ 重要度:${priorityLabels[bulkState.priority] || '中'}`;
+          }
+          renderBulkCalendar();
+          renderBulkWeekdayButtons();
+          updateBulkMonthRangeVisibility();
+          updateBulkTargetSummary();
+        }
+      }
+
+      function addOneHourToTime(hhmm) {
+        const parts = String(hhmm || '').split(':');
+        if (parts.length !== 2) return null;
+        const h = Number(parts[0]);
+        const m = Number(parts[1]);
+        if (Number.isNaN(h) || Number.isNaN(m)) return null;
+        const total = h * 60 + m + 60;
+        const dayOffset = Math.floor(total / 1440);
+        const rem = total % 1440;
+        return {
+          time: `${pad2(Math.floor(rem / 60))}:${pad2(rem % 60)}`,
+          dayOffset
+        };
+      }
+
+      function goToBulkStep2() {
+        const titleEl = document.getElementById('bulkTaskTitle');
+        const startEl = document.getElementById('bulkStartTime');
+        const endEl = document.getElementById('bulkEndTime');
+        const priorityEl = document.getElementById('bulkPriority');
+        const categoryEl = document.getElementById('bulkCategory');
+        const statusEl = document.getElementById('bulkStep1Status');
+
+        const title = titleEl ? titleEl.value.trim() : '';
+        const category = categoryEl ? categoryEl.value : 'other';
+        const isSubmission = category === 'submission';
+        let startTime = startEl ? startEl.value : '';
+        const endTime = endEl ? endEl.value : '';
+
+        if (!title) {
+          setStatus(statusEl, '予定のタイトルを入力してください。', 'error');
+          if (titleEl) titleEl.focus();
+          return;
+        }
+
+        if (isSubmission) {
+          if (!/^\d{2}:\d{2}$/.test(endTime)) {
+            setStatus(statusEl, '提出期限（終了時刻）を入力してください。', 'error');
+            if (endEl) endEl.focus();
+            return;
+          }
+          startTime = '';
+        } else {
+          if (!/^\d{2}:\d{2}$/.test(startTime)) {
+            setStatus(statusEl, '開始時刻を入力してください。', 'error');
+            if (startEl) startEl.focus();
+            return;
+          }
+          if (endTime) {
+            if (!/^\d{2}:\d{2}$/.test(endTime)) {
+              setStatus(statusEl, '終了時刻の形式が正しくありません。', 'error');
+              if (endEl) endEl.focus();
+              return;
+            }
+            // 終了 < 開始 は翌日終了（日またぎ）として扱う。同時刻だけはエラー
+            if (endTime === startTime) {
+              setStatus(statusEl, '終了時刻は開始時刻と異なる時刻を指定してください。', 'error');
+              if (endEl) endEl.focus();
+              return;
+            }
+          }
+        }
+
+        bulkState.title = title;
+        bulkState.startTime = startTime;
+        bulkState.endTime = endTime;
+        bulkState.priority = priorityEl ? priorityEl.value : 'medium';
+        bulkState.category = category;
+        bulkState.step = 2;
+
+        setStatus(statusEl, '', 'neutral');
+        setStatus(document.getElementById('bulkStep2Status'), '', 'neutral');
+        renderBulkStep();
+      }
+
+      function renderBulkCalendar() {
+        const grid = document.getElementById('bulkCalendarGrid');
+        const title = document.getElementById('bulkCalMonthTitle');
+        const clearBtn = document.getElementById('bulkClearDatesBtn');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        const year = bulkState.calDate.getFullYear();
+        const month = bulkState.calDate.getMonth();
+        if (title) title.textContent = `${year}年 ${month + 1}月`;
+        if (clearBtn) clearBtn.hidden = bulkState.selectedDates.size === 0;
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const lastDate = new Date(year, month + 1, 0).getDate();
+        const todayStr = formatDateStr(new Date());
+
+        for (let i = 0; i < firstDay; i += 1) {
+          const empty = document.createElement('div');
+          empty.className = 'bulk-cal-day empty';
+          empty.setAttribute('aria-hidden', 'true');
+          grid.appendChild(empty);
+        }
+
+        for (let day = 1; day <= lastDate; day += 1) {
+          const dateStr = `${year}-${pad2(month + 1)}-${pad2(day)}`;
+          const isSelected = bulkState.selectedDates.has(dateStr);
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'bulk-cal-day';
+          if (dateStr === todayStr) cell.classList.add('today');
+          if (isSelected) cell.classList.add('selected');
+          cell.textContent = String(day);
+          cell.setAttribute('aria-pressed', String(isSelected));
+          cell.setAttribute('aria-label', `${formatJapaneseDateLabel(dateStr, false)}${isSelected ? '（選択中）' : ''}`);
+
+          cell.addEventListener('click', () => {
+            if (bulkState.selectedDates.has(dateStr)) {
+              bulkState.selectedDates.delete(dateStr);
+            } else {
+              bulkState.selectedDates.add(dateStr);
+            }
+            renderBulkCalendar();
+            updateBulkTargetSummary();
+          });
+
+          grid.appendChild(cell);
+        }
+      }
+
+      function renderBulkWeekdayButtons() {
+        const container = document.getElementById('bulkWeekdaySelector');
+        const clearBtn = document.getElementById('bulkClearWeekdaysBtn');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (clearBtn) {
+          clearBtn.hidden = bulkState.selectedWeekdays.size === 0;
+        }
+
+        JS_DAY_LABELS.forEach((label, dow) => {
+          const isActive = bulkState.selectedWeekdays.has(dow);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'bulk-weekday-btn';
+          if (dow === 0) btn.classList.add('sun');
+          if (dow === 6) btn.classList.add('sat');
+          if (isActive) btn.classList.add('active');
+          btn.textContent = label;
+          btn.setAttribute('aria-pressed', String(isActive));
+          btn.setAttribute('aria-label', `${label}曜日${isActive ? '（選択中）' : ''}`);
+
+          btn.addEventListener('click', () => {
+            if (bulkState.selectedWeekdays.has(dow)) {
+              bulkState.selectedWeekdays.delete(dow);
+            } else {
+              bulkState.selectedWeekdays.add(dow);
+            }
+            renderBulkWeekdayButtons();
+            updateBulkMonthRangeVisibility();
+            updateBulkTargetSummary();
+          });
+
+          container.appendChild(btn);
+        });
+      }
+
+      function updateBulkMonthRangeVisibility() {
+        const panel = document.getElementById('bulkMonthRangePanel');
+        if (!panel) return;
+        panel.hidden = bulkState.selectedWeekdays.size === 0;
+      }
+
+      function getWeekdayRangeDates() {
+        if (bulkState.selectedWeekdays.size === 0) {
+          return { dates: [], error: '' };
+        }
+
+        const startSel = document.getElementById('bulkStartMonth');
+        const endSel = document.getElementById('bulkEndMonth');
+        const startMatch = /^(\d{4})-(\d{2})$/.exec(startSel ? startSel.value : '');
+        const endMatch = /^(\d{4})-(\d{2})$/.exec(endSel ? endSel.value : '');
+        if (!startMatch || !endMatch) {
+          return { dates: [], error: '開始月と終了月を選択してください。' };
+        }
+
+        const startYM = Number(startMatch[1]) * 12 + (Number(startMatch[2]) - 1);
+        const endYM = Number(endMatch[1]) * 12 + (Number(endMatch[2]) - 1);
+
+        if (endYM < startYM) {
+          return { dates: [], error: '終了月は開始月以降を選択してください。' };
+        }
+        if (endYM - startYM + 1 > 24) {
+          return { dates: [], error: '一度に指定できる期間は最大24か月です。' };
+        }
+
+        const result = [];
+        const todayStr = formatDateStr(new Date());
+        const startDate = new Date(Number(startMatch[1]), Number(startMatch[2]) - 1, 1);
+        const endDate = new Date(Number(endMatch[1]), Number(endMatch[2]), 0); // 終了月の末日
+
+        const cursor = new Date(startDate.getTime());
+        while (cursor <= endDate) {
+          if (bulkState.selectedWeekdays.has(cursor.getDay())) {
+            const dateStr = formatDateStr(cursor);
+            // 曜日指定では今日より前の日付は対象外にする
+            if (dateStr >= todayStr) result.push(dateStr);
+          }
+          cursor.setDate(cursor.getDate() + 1);
+        }
+
+        return { dates: result, error: '' };
+      }
+
+      function computeBulkTargetDates() {
+        const calendarDates = Array.from(bulkState.selectedDates);
+        const weekdayResult = getWeekdayRangeDates();
+        const combined = new Set([...calendarDates, ...weekdayResult.dates]);
+        const sorted = Array.from(combined).sort();
+        return {
+          calendarCount: calendarDates.length,
+          weekdayCount: weekdayResult.dates.length,
+          rangeError: weekdayResult.error,
+          dates: sorted
+        };
+      }
+
+      function updateBulkTargetSummary() {
+        const countTextEl = document.getElementById('bulkTargetCountText');
+        const chipsEl = document.getElementById('bulkTargetChips');
+        const statusEl = document.getElementById('bulkStep2Status');
+        const submitBtn = document.getElementById('bulkSubmitBtn');
+
+        const info = computeBulkTargetDates();
+
+        if (info.rangeError) {
+          setStatus(statusEl, info.rangeError, 'error');
+        } else {
+          setStatus(statusEl, '', 'neutral');
+        }
+
+        if (countTextEl) {
+          if (info.dates.length === 0) {
+            countTextEl.textContent = '登録対象: 0件（カレンダーまたは曜日を選んでください）';
+          } else {
+            countTextEl.textContent = `登録対象: ${info.dates.length}件（カレンダー ${info.calendarCount}日 / 曜日指定 ${info.weekdayCount}日・重複除外済）`;
+          }
+        }
+
+        if (chipsEl) {
+          chipsEl.innerHTML = '';
+          const maxPreview = 36;
+          info.dates.slice(0, maxPreview).forEach(dateStr => {
+            const chip = document.createElement('span');
+            chip.className = 'bulk-target-chip';
+            chip.textContent = formatJapaneseDateLabel(dateStr, false);
+            chipsEl.appendChild(chip);
+          });
+          if (info.dates.length > maxPreview) {
+            const more = document.createElement('span');
+            more.className = 'bulk-target-chip';
+            more.textContent = `ほか ${info.dates.length - maxPreview}件`;
+            chipsEl.appendChild(more);
+          }
+        }
+
+        if (submitBtn) {
+          const disabled = info.dates.length === 0 || Boolean(info.rangeError);
+          submitBtn.disabled = disabled;
+          submitBtn.textContent = info.dates.length > 0
+            ? `${info.dates.length}件を一括登録する`
+            : '一括登録する';
+        }
+      }
+
+      function submitBulkTasks() {
+        const statusEl = document.getElementById('bulkStep2Status');
+        const info = computeBulkTargetDates();
+
+        if (info.rangeError) {
+          setStatus(statusEl, info.rangeError, 'error');
+          return;
+        }
+        if (info.dates.length === 0) {
+          setStatus(statusEl, '登録する日付または曜日を選択してください。', 'error');
+          return;
+        }
+
+        const isSubmission = bulkState.category === 'submission';
+        const autoEnd = !isSubmission && !bulkState.endTime ? addOneHourToTime(bulkState.startTime) : null;
+        const crossesMidnight = !isSubmission && bulkState.endTime && bulkState.endTime < bulkState.startTime;
+
+        info.dates.forEach(dateStr => {
+          let startDatetime = '';
+          let endDatetime = '';
+
+          if (isSubmission) {
+            endDatetime = `${dateStr}T${bulkState.endTime}`;
+          } else {
+            startDatetime = `${dateStr}T${bulkState.startTime}`;
+            if (bulkState.endTime) {
+              if (crossesMidnight) {
+                const endDay = parseLocalDate(dateStr);
+                endDay.setDate(endDay.getDate() + 1);
+                endDatetime = `${formatDateStr(endDay)}T${bulkState.endTime}`;
+              } else {
+                endDatetime = `${dateStr}T${bulkState.endTime}`;
+              }
+            } else if (autoEnd) {
+              const endDay = parseLocalDate(dateStr);
+              endDay.setDate(endDay.getDate() + autoEnd.dayOffset);
+              endDatetime = `${formatDateStr(endDay)}T${autoEnd.time}`;
+            }
+          }
+
+          tasks.push({
+            id: generateTaskId(),
+            title: bulkState.title,
+            datetime: startDatetime,
+            endDatetime,
+            priority: bulkState.priority,
+            category: bulkState.category,
+            isStarred: false,
+            isCleared: false
+          });
+        });
+
+        const saved = saveTasksAndRender();
+        closeBulkAddModal();
+        if (!saved) return; // 保存エラーのメッセージを残す
+
+        setStatus(
+          document.getElementById('taskFormStatus'),
+          `「${bulkState.title}」を${info.dates.length}件一括登録しました（フォルダ: ${categories[bulkState.category] || 'その他'}）。`,
+          'success'
+        );
+      }
+
+      /* =====================================
+         日付ごとのメモ
+      ===================================== */
+      function renderDateMemo() {
+        const picker = document.getElementById('memoDatePicker');
+        const title = document.getElementById('memoSlotTitle');
+        const input = document.getElementById('dateMemoInput');
+        const status = document.getElementById('dateMemoSaveStatus');
+
+        if (picker) picker.value = memoDateStr;
+        if (title) {
+          title.innerHTML = '';
+          const dot = document.createElement('span');
+          dot.className = 'memo-dot-indicator';
+          dot.setAttribute('aria-hidden', 'true');
+          title.appendChild(dot);
+          const todayMark = memoDateStr === formatDateStr(new Date()) ? '（今日）' : '';
+          title.appendChild(document.createTextNode(`${formatJapaneseDateLabel(memoDateStr, true)}${todayMark}`));
+        }
+        if (input) input.value = dateMemos[memoDateStr] || '';
+        setStatus(status, '自動保存されます', 'neutral');
+
+        renderMemoSavedDatesList();
+      }
+
+      // メモ入力のたびに一覧・カレンダー全体を作り直さないよう、再描画だけ間引く
+      function scheduleMemoViewsRefresh() {
+        clearTimeout(memoRefreshTimer);
+        memoRefreshTimer = setTimeout(() => {
+          renderMemoSavedDatesList();
+          renderCalendar();
+        }, 250);
+      }
+
+      function saveCurrentDateMemo() {
+        const input = document.getElementById('dateMemoInput');
+        const status = document.getElementById('dateMemoSaveStatus');
+        if (!input) return;
+
+        const val = input.value;
+        const hadKey = Object.prototype.hasOwnProperty.call(dateMemos, memoDateStr);
+        const prevVal = dateMemos[memoDateStr];
+
+        if (val.trim().length > 0) {
+          dateMemos[memoDateStr] = val;
+        } else {
+          delete dateMemos[memoDateStr];
+        }
+
+        try {
+          localStorage.setItem(DATE_MEMOS_STORAGE_KEY, JSON.stringify(dateMemos));
+          setStatus(status, val.trim().length > 0 ? '保存しました' : '空のためメモを削除しました', 'success');
+          scheduleMemoViewsRefresh();
+        } catch (e) {
+          console.error('日付メモ保存エラー:', e);
+          // 画面上の状態と保存内容がずれないよう、メモリ上の値も元に戻す
+          if (hadKey) dateMemos[memoDateStr] = prevVal;
+          else delete dateMemos[memoDateStr];
+          setStatus(status, '保存できませんでした（ブラウザの保存容量を確認してください）', 'error');
+        }
+      }
+
+      function renderMemoSavedDatesList() {
+        const container = document.getElementById('memoSavedDatesList');
+        if (!container) return;
+        container.innerHTML = '';
+
+        const keys = Object.keys(dateMemos).sort().reverse();
+        if (keys.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'weekly-schedule-empty';
+          empty.textContent = 'まだメモはありません';
+          container.appendChild(empty);
+          return;
+        }
+
+        keys.forEach(dateKey => {
+          const firstLine = dateMemos[dateKey].split('\n')[0].trim();
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'memo-chip-btn' + (dateKey === memoDateStr ? ' active' : '');
+          const shortDate = formatJapaneseDateLabel(dateKey, false);
+          btn.textContent = firstLine ? `${shortDate}：${firstLine}` : shortDate;
+          btn.addEventListener('click', () => {
+            memoDateStr = dateKey;
+            renderDateMemo();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function shiftMemoDate(diffDays) {
+        const d = parseLocalDate(memoDateStr);
+        if (Number.isNaN(d.getTime())) return;
+        d.setDate(d.getDate() + diffDays);
+        memoDateStr = formatDateStr(d);
+        renderDateMemo();
+      }
+
+      async function clearCurrentDateMemo() {
+        if (!hasMemoOnDate(memoDateStr) && !(document.getElementById('dateMemoInput')?.value.length > 0)) {
+          setStatus(document.getElementById('dateMemoSaveStatus'), '消去するメモはありません', 'neutral');
+          return;
+        }
+        const targetDate = memoDateStr;
+        const confirmed = await askConfirm(`${formatJapaneseDateLabel(targetDate, true)}のメモを消去しますか？`, '消去する');
+        if (!confirmed) return;
+
+        const hadKey = Object.prototype.hasOwnProperty.call(dateMemos, targetDate);
+        const prevVal = dateMemos[targetDate];
+        delete dateMemos[targetDate];
+
+        try {
+          localStorage.setItem(DATE_MEMOS_STORAGE_KEY, JSON.stringify(dateMemos));
+        } catch (e) {
+          console.error('日付メモ消去エラー:', e);
+          if (hadKey) dateMemos[targetDate] = prevVal;
+          setStatus(document.getElementById('dateMemoSaveStatus'), 'メモを消去できませんでした', 'error');
+          return;
+        }
+        renderDateMemo();
+        renderCalendar();
+        setStatus(document.getElementById('dateMemoSaveStatus'), 'メモを消去しました', 'success');
+      }
+
+      /* =====================================
+         その週の時間割 ＆ 旧時間割メモ
+      ===================================== */
+      function renderWeeklyScheduleRows() {
+        const container = document.getElementById('weeklyScheduleRows');
+        if (!container) return;
+        container.innerHTML = '';
+
+        TIMETABLE_DAYS.forEach(day => {
+          const row = document.createElement('div');
+          row.className = 'weekly-schedule-row';
+
+          const label = document.createElement('label');
+          label.htmlFor = `weeklyScheduleInput_${day}`;
+          label.textContent = `${day}曜`;
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.id = `weeklyScheduleInput_${day}`;
+          input.className = 'weekly-schedule-input';
+          input.placeholder = '例: A月1 A月2 B火1';
+          input.value = (weeklyScheduleData[day] || []).join(' ');
+
+          row.appendChild(label);
+          row.appendChild(input);
+          container.appendChild(row);
+        });
+      }
+
+      function saveWeeklySchedule() {
+        const statusEl = document.getElementById('weeklyScheduleStatus');
+        const nextData = {};
+
+        for (const day of TIMETABLE_DAYS) {
+          const input = document.getElementById(`weeklyScheduleInput_${day}`);
+          if (!input) return;
+          const normalized = toHalfWidth(input.value).toUpperCase().trim();
+          const slots = normalized ? normalized.split(/[\s,、，]+/).filter(Boolean) : [];
+
+          for (const slot of slots) {
+            if (!/^[ABCD][月火水木金土日][1-8]$/.test(slot)) {
+              setStatus(statusEl, `「${day}曜」の入力形式が違います（例: A月1 A月2）。`, 'error');
+              input.focus();
+              return;
+            }
+          }
+          input.value = slots.join(' ');
+          nextData[day] = slots;
+        }
+
+        try {
+          localStorage.setItem(WEEKLY_SCHEDULE_STORAGE_KEY, JSON.stringify(nextData));
+          weeklyScheduleData = nextData;
+          renderWeeklyScheduleDisplay();
+          setStatus(statusEl, '時間割を登録しました。', 'success');
+        } catch (e) {
+          console.error('週間時間割保存エラー:', e);
+          setStatus(statusEl, '時間割の保存に失敗しました。', 'error');
+        }
+      }
+
+      function renderWeeklyScheduleDisplay() {
+        const container = document.getElementById('weeklyScheduleDisplay');
+        if (!container) return;
+        container.innerHTML = '';
+
+        TIMETABLE_DAYS.forEach(day => {
+          const row = document.createElement('div');
+          row.className = 'weekly-schedule-display-row';
+
+          const label = document.createElement('span');
+          label.className = 'weekly-schedule-display-label';
+          label.textContent = `${day}曜`;
+
+          const slotsWrap = document.createElement('div');
+          slotsWrap.className = 'weekly-schedule-slots';
+
+          const slots = weeklyScheduleData[day] || [];
+          if (slots.length === 0) {
+            const empty = document.createElement('span');
+            empty.className = 'weekly-schedule-empty';
+            empty.textContent = '未登録';
+            slotsWrap.appendChild(empty);
+          }
+
+          slots.forEach(slot => {
+            const match = /^([ABCD])([月火水木金土日])([1-8])$/.exec(slot);
+            if (!match) return;
+            const w = match[1];
+            const d = match[2];
+            const p = Number(match[3]);
+            const rawMemo = timetableData[w]?.[d]?.[p] || '';
+            const firstLine = rawMemo.split('\n')[0].trim();
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'weekly-schedule-slot-btn';
+            if (isSlotEditorOpen && activeTimetableWeek === w && activeTimetableDay === d && activeTimetablePeriod === p) {
+              btn.classList.add('active');
+            }
+            btn.textContent = firstLine || `${slot}（未入力）`;
+            btn.title = `${slot}${rawMemo.trim() ? '：' + rawMemo.trim() : '（未入力）'}`;
+            btn.addEventListener('click', () => {
+              openSlotEditor(w, d, p);
+            });
+            slotsWrap.appendChild(btn);
+          });
+
+          row.appendChild(label);
+          row.appendChild(slotsWrap);
+          container.appendChild(row);
+        });
+      }
+
+      function renderButtonGroup(containerId, items, activeValue, getLabel, onSelect) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.innerHTML = '';
+
+        items.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'timetable-select-btn' + (item === activeValue ? ' active' : '');
+          btn.textContent = getLabel(item);
+          btn.setAttribute('aria-pressed', String(item === activeValue));
+          btn.addEventListener('click', () => onSelect(item));
+          container.appendChild(btn);
+        });
+      }
+
+      function renderLegacySelectors() {
+        renderButtonGroup('legacyWeekSelector', TIMETABLE_WEEKS, activeTimetableWeek, w => `${w}週`, w => {
+          openSlotEditor(w, activeTimetableDay, activeTimetablePeriod);
+        });
+        renderButtonGroup('legacyDaySelector', TIMETABLE_DAYS, activeTimetableDay, d => d, d => {
+          openSlotEditor(activeTimetableWeek, d, activeTimetablePeriod);
+        });
+        renderButtonGroup('legacyPeriodSelector', TIMETABLE_PERIODS, activeTimetablePeriod, p => `${p}限`, p => {
+          openSlotEditor(activeTimetableWeek, activeTimetableDay, p);
+        });
+      }
+
+      function openSlotEditor(week, day, period) {
+        activeTimetableWeek = week;
+        activeTimetableDay = day;
+        activeTimetablePeriod = period;
+        isSlotEditorOpen = true;
+
+        const box = document.getElementById('slotEditorBox');
+        const title = document.getElementById('slotEditorTitle');
+        const textarea = document.getElementById('slotEditorTextarea');
+        const status = document.getElementById('slotEditorStatus');
+
+        if (title) {
+          title.textContent = `${week}週・${day}曜日・${period}時間目（${week}${day}${period}）`;
+        }
+        if (textarea) {
+          textarea.value = timetableData[week]?.[day]?.[period] || '';
+        }
+        setStatus(status, '自動保存されます', 'neutral');
+        if (box) box.hidden = false;
+
+        renderWeeklyScheduleDisplay();
+        renderLegacySelectors();
+      }
+
+      function saveActiveSlotMemo() {
+        const textarea = document.getElementById('slotEditorTextarea');
+        const status = document.getElementById('slotEditorStatus');
+        if (!textarea) return;
+
+        const prevVal = timetableData[activeTimetableWeek][activeTimetableDay][activeTimetablePeriod];
+        timetableData[activeTimetableWeek][activeTimetableDay][activeTimetablePeriod] = textarea.value;
+        try {
+          localStorage.setItem(TIMETABLE_STORAGE_KEY, JSON.stringify(timetableData));
+          setStatus(status, '保存しました', 'success');
+          renderWeeklyScheduleDisplay();
+        } catch (e) {
+          console.error('時間割メモ保存エラー:', e);
+          timetableData[activeTimetableWeek][activeTimetableDay][activeTimetablePeriod] = prevVal;
+          setStatus(status, '保存できませんでした', 'error');
+        }
+      }
+
+      function appendActiveSlotToDateMemo() {
+        const slotCode = `${activeTimetableWeek}${activeTimetableDay}${activeTimetablePeriod}`;
+        const slotText = (timetableData[activeTimetableWeek]?.[activeTimetableDay]?.[activeTimetablePeriod] || '').trim();
+        const line = slotText ? `[${slotCode}] ${slotText}` : `[${slotCode}]`;
+
+        const hadKey = Object.prototype.hasOwnProperty.call(dateMemos, memoDateStr);
+        const prevVal = dateMemos[memoDateStr];
+        const current = prevVal || '';
+        dateMemos[memoDateStr] = current.trim() ? `${current}\n${line}` : line;
+
+        try {
+          localStorage.setItem(DATE_MEMOS_STORAGE_KEY, JSON.stringify(dateMemos));
+          renderDateMemo();
+          renderCalendar();
+          setStatus(document.getElementById('dateMemoSaveStatus'), `${slotCode}を日付メモに追記しました`, 'success');
+          document.getElementById('dateMemoCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (e) {
+          console.error('日付メモ追記エラー:', e);
+          if (hadKey) dateMemos[memoDateStr] = prevVal;
+          else delete dateMemos[memoDateStr];
+          setStatus(document.getElementById('slotEditorStatus'), '追記できませんでした', 'error');
+        }
+      }
+
+      /* =====================================
+         折りたたみカードの共通設定
+      ===================================== */
+      function setupCollapsibleCard(bodyId, toggleBtnId) {
+        const body = document.getElementById(bodyId);
+        const btn = document.getElementById(toggleBtnId);
+        if (!body || !btn) return;
+
+        btn.addEventListener('click', () => {
+          const willOpen = body.hidden;
+          body.hidden = !willOpen;
+          btn.textContent = willOpen ? '閉じる ▲' : '開く ▼';
+          btn.setAttribute('aria-expanded', String(willOpen));
+        });
+      }
+
+      /* =====================================
+         イベントバインド
+      ===================================== */
+      function bindEvents() {
+        document.getElementById('addTaskForm')?.addEventListener('submit', handleAddTask);
+        document.getElementById('taskCategory')?.addEventListener('change', updateTaskFormForCategory);
+        document.getElementById('openBulkAddBtn')?.addEventListener('click', openBulkAddModal);
+
+        document.getElementById('prevMonthBtn')?.addEventListener('click', () => changeMonth(-1));
+        document.getElementById('nextMonthBtn')?.addEventListener('click', () => changeMonth(1));
+        document.getElementById('clearDateFilterBtn')?.addEventListener('click', clearDateFilter);
+
+        document.getElementById('showPendingSubmissionsBtn')?.addEventListener('click', () => {
+          currentFilter = 'submission';
+          selectedDateStr = null;
+          updateFilterStatus();
+          renderCategoryTabs();
+          renderTasks();
+          renderCalendar();
+          safeRenderChart();
+          document.getElementById('taskListCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+
+        document.getElementById('deleteStarredBtn')?.addEventListener('click', () => {
+          bulkDelete(t => t.isStarred, '★のお気に入り');
+        });
+        document.getElementById('clearCompletedBtn')?.addEventListener('click', () => {
+          bulkDelete(t => t.isCleared, '完了済');
+        });
+
+        // 日付ごとのメモ
+        document.getElementById('memoPrevDayBtn')?.addEventListener('click', () => shiftMemoDate(-1));
+        document.getElementById('memoNextDayBtn')?.addEventListener('click', () => shiftMemoDate(1));
+        document.getElementById('memoTodayBtn')?.addEventListener('click', () => {
+          memoDateStr = formatDateStr(new Date());
+          renderDateMemo();
+        });
+        document.getElementById('memoDatePicker')?.addEventListener('change', event => {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) {
+            memoDateStr = event.target.value;
+            renderDateMemo();
+          }
+        });
+        document.getElementById('dateMemoInput')?.addEventListener('input', saveCurrentDateMemo);
+        document.getElementById('clearDateMemoBtn')?.addEventListener('click', clearCurrentDateMemo);
+
+        // 時間割
+        document.getElementById('saveWeeklyScheduleBtn')?.addEventListener('click', saveWeeklySchedule);
+        document.getElementById('slotEditorTextarea')?.addEventListener('input', saveActiveSlotMemo);
+        document.getElementById('appendSlotToDateMemoBtn')?.addEventListener('click', appendActiveSlotToDateMemo);
+        document.getElementById('closeSlotEditorBtn')?.addEventListener('click', () => {
+          isSlotEditorOpen = false;
+          const box = document.getElementById('slotEditorBox');
+          if (box) box.hidden = true;
+          renderWeeklyScheduleDisplay();
+        });
+
+        // 確認モーダル
+        document.getElementById('confirmOkBtn')?.addEventListener('click', () => closeConfirm(true));
+        document.getElementById('confirmCancelBtn')?.addEventListener('click', () => closeConfirm(false));
+        document.getElementById('confirmModal')?.addEventListener('click', event => {
+          if (event.target.id === 'confirmModal') closeConfirm(false);
+        });
+
+        // キーボードEscapeでモーダルを閉じる
+        document.addEventListener('keydown', event => {
+          if (event.key !== 'Escape') return;
+          const confirmModal = document.getElementById('confirmModal');
+          if (confirmModal && !confirmModal.hidden) {
+            closeConfirm(false);
+            return;
+          }
+          const bulkModal = document.getElementById('bulkAddModal');
+          if (bulkModal && !bulkModal.hidden) {
+            closeBulkAddModal();
+          }
+        });
+
+        // 画面リサイズ・回転時の高さ同期。円グラフは「幅が変わったとき」だけ再描画
+        // （スマホでアドレスバーが出入りするだけの高さ変化では再描画しない）
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            syncTaskListHeight();
+            if (window.innerWidth !== lastViewportWidth) {
+              lastViewportWidth = window.innerWidth;
+              safeRenderChart();
+            }
+          }, 160);
+        });
+
+        // カレンダーの高さ変動に予定一覧を連動
+        if (typeof ResizeObserver !== 'undefined') {
+          const calendarCard = document.getElementById('calendarCard');
+          if (calendarCard) {
+            const observer = new ResizeObserver(() => {
+              window.requestAnimationFrame(syncTaskListHeight);
+            });
+            observer.observe(calendarCard);
+          }
+        }
+      }
+
+      function bindBulkAddEvents() {
+        document.getElementById('bulkCategory')?.addEventListener('change', updateBulkFormForCategory);
+        document.getElementById('bulkCloseBtn')?.addEventListener('click', closeBulkAddModal);
+        document.getElementById('bulkCancelBtn')?.addEventListener('click', closeBulkAddModal);
+        document.getElementById('bulkAddModal')?.addEventListener('click', event => {
+          if (event.target.id === 'bulkAddModal') closeBulkAddModal();
+        });
+
+        document.getElementById('bulkNextBtn')?.addEventListener('click', goToBulkStep2);
+        document.getElementById('bulkBackBtn')?.addEventListener('click', () => {
+          bulkState.step = 1;
+          renderBulkStep();
+        });
+        document.getElementById('bulkEditSettingsBtn')?.addEventListener('click', () => {
+          bulkState.step = 1;
+          renderBulkStep();
+        });
+        document.getElementById('bulkSubmitBtn')?.addEventListener('click', submitBulkTasks);
+
+        document.getElementById('bulkPrevMonthBtn')?.addEventListener('click', () => {
+          bulkState.calDate = new Date(bulkState.calDate.getFullYear(), bulkState.calDate.getMonth() - 1, 1);
+          renderBulkCalendar();
+        });
+        document.getElementById('bulkNextMonthBtn')?.addEventListener('click', () => {
+          bulkState.calDate = new Date(bulkState.calDate.getFullYear(), bulkState.calDate.getMonth() + 1, 1);
+          renderBulkCalendar();
+        });
+
+        document.getElementById('bulkClearDatesBtn')?.addEventListener('click', () => {
+          bulkState.selectedDates.clear();
+          renderBulkCalendar();
+          updateBulkTargetSummary();
+        });
+        document.getElementById('bulkClearWeekdaysBtn')?.addEventListener('click', () => {
+          bulkState.selectedWeekdays.clear();
+          renderBulkWeekdayButtons();
+          updateBulkMonthRangeVisibility();
+          updateBulkTargetSummary();
+        });
+
+        document.getElementById('bulkStartMonth')?.addEventListener('change', updateBulkTargetSummary);
+        document.getElementById('bulkEndMonth')?.addEventListener('change', updateBulkTargetSummary);
+      }
+
+      /* =====================================
+         初期化
+      ===================================== */
+      function init() {
+        setupCollapsibleCard('dateMemoBody', 'dateMemoToggleBtn');
+        setupCollapsibleCard('weeklyScheduleBody', 'weeklyScheduleToggleBtn');
+        updateTaskFormForCategory();
+        updateBulkFormForCategory();
+        renderChartLegend();
+        renderWeeklyScheduleRows();
+        renderWeeklyScheduleDisplay();
+        renderLegacySelectors();
+        updateFilterStatus();
+        renderDateMemo();
+        bindEvents();
+        bindBulkAddEvents();
+        renderAllTaskViews();
+        syncTaskListHeight();
+
+        // defer読み込みのChart.jsが完了した直後に再描画
+        window.addEventListener('load', () => {
+          safeRenderChart();
+          syncTaskListHeight();
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
